@@ -85,6 +85,19 @@ export function auth(users: Users, secret: string) {
   }
 
   const router = Router()
+  router.get('/assignees', async (request, response) => {
+    await authenticate(request)
+    const people = await users
+      .find({ isActive: true, role: { $in: ['ENGINEER', 'ADMIN'] } })
+      .select('name')
+      .sort({ name: 1, _id: 1 })
+      .limit(500)
+      .lean()
+    send(
+      response,
+      people.map((person) => ({ id: String(person._id), name: person.name })),
+    )
+  })
   router.post('/login', async (request, response) => {
     claimLoginAttempt(request.ip ?? 'unknown')
     const input = parse(login, request.body)

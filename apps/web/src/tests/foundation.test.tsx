@@ -14,7 +14,7 @@ import { App } from '../App'
 function renderApp() {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/system/status']}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,

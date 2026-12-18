@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Activity, Database, Layers3, RefreshCw } from 'lucide-react'
+import { Brand } from '../components/ui/Kit'
 import { StatusCard } from '../components/ui/StatusCard'
 import { getHealth, getReadiness } from '../services/status-api'
 
@@ -22,17 +23,12 @@ export function Foundation() {
     <>
       <header>
         <div className="shell brand">
-          <span aria-hidden="true" className="mark">
-            O+
-          </span>
-          OpsPlus
+          <Brand />
         </div>
       </header>
       <main className="shell">
         <section className="hero" aria-labelledby="tagline">
-          <h1 id="tagline">
-            Detect. Track. <em>Verify.</em>
-          </h1>
+          <h1 id="tagline">Detect. Automate. Resolve. Verify.</h1>
           <p>
             OpsPlus is an incident management workspace for teams that track
             bugs in GitHub and verify fixes before closing them.
@@ -40,7 +36,7 @@ export function Foundation() {
         </section>
         <section aria-labelledby="foundation">
           <div className="section-heading">
-            <h2 id="foundation">Foundation status</h2>
+            <h2 id="foundation">Infrastructure status</h2>
             <button className="refresh" onClick={refresh} disabled={refreshing}>
               <RefreshCw aria-hidden="true" size={16} />
               {refreshing ? 'Checking status…' : 'Refresh status'}

@@ -1,5 +1,7 @@
 # API reference
 
+Phase 3 adds authenticated `GET /api/auth/assignees`. It returns up to 500 active engineers and administrators ordered by display name and ID. Each entry contains only `id` and `name`.
+
 The local base URL is `http://127.0.0.1:4000/api`. Use `Content-Type: application/json` for request bodies. Authentication and incident routes are enabled by `JWT_SECRET`. All incident routes and `/auth/me` require `Authorization: Bearer <accessToken>`. Incidents are addressed by MongoDB `_id`. Search accepts the human-readable incident number.
 
 | Method and path                  | Behavior and success status                                                           |

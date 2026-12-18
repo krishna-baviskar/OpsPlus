@@ -13,3 +13,19 @@ Run `npm.cmd run test:coverage` with the isolated MongoDB service running. It ex
 The final fast suite passed 21 API and 3 React tests. The integration suite passed 28 tests, including all original checks. The coverage run passed 49 API tests and measured 98.39% line and 90.24% branch coverage across Phase 2 backend modules and API helpers. No tests were skipped. Local lint, type checks and both builds passed.
 
 The compiled development API was also exercised over HTTP using bootstrapped accounts and signed GitHub-format requests. A separate test-container outage confirmed readiness and delivery recovery. See the [Phase 2 execution report](phase-02-report.md).
+
+## Phase 3 workspace
+
+Run from the repository root after local setup. Chrome must be installed. The browser runner starts temporary servers on 4098 and 5198 and uses the dedicated test MongoDB on 27019. It replaces the Phase 3 screenshot captures.
+
+```powershell
+npm.cmd run docker:test:up
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run test:integration
+npm.cmd run build
+npm.cmd run test:browser
+```
+
+The local run passed 21 API, 13 React and 28 MongoDB tests. The Chrome workflow also passed. To exercise recovery, run `npm.cmd run test:browser -- --outage` with Docker on PATH when no other test clients are using the engine. This temporarily stops and restarts mongodb-test.

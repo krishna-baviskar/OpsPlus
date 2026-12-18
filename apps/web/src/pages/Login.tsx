@@ -1,0 +1,186 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  Activity,
+} from 'lucide-react'
+import { Link } from 'react-router'
+import { Brand, Alert } from '../components/ui/Kit'
+import { request, type User } from '../services/workspace'
+function Terrain() {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const node = canvas.current!
+    if (!window.ResizeObserver) return
+    const ctx = node.getContext('2d')
+    if (!ctx) return
+    function draw(c: CanvasRenderingContext2D) {
+      const w = node.clientWidth,
+        h = node.clientHeight
+      if (!w || !h) return
+      node.width = w * 2
+      node.height = h * 2
+      c.scale(2, 2)
+      const point = (x: number, z: number) =>
+        [
+          w * x,
+          h *
+            (0.45 +
+              z * 0.43 -
+              0.17 * Math.sin(x * 5 + z * 3 + 0.8) * Math.cos(z * 4 - 0.5) -
+              0.075 * Math.sin(x * 9 - z * 4) -
+              0.025 * Math.cos(x * 18 + z * 7)),
+        ] as const
+      for (let row = 0; row < 112; row++) {
+        const z = row / 112
+        c.beginPath()
+        for (let col = 0; col <= 240; col++) {
+          const [x, y] = point(col / 240, z)
+          c.lineTo(x, y)
+        }
+        c.strokeStyle =
+          'rgba(87,169,255,' + (0.14 + 0.48 * Math.sin(z * Math.PI)) + ')'
+        c.lineWidth = 0.75
+        c.stroke()
+        for (let col = 0; col < 130; col++) {
+          const [x, y] = point(col / 130, z)
+          c.fillStyle =
+            'rgba(177,224,255,' + (0.3 + 0.5 * Math.sin(z * Math.PI)) + ')'
+          c.fillRect(x, y, 1, 1)
+        }
+      }
+      for (const [u, v] of [
+        [0.19, 0.21],
+        [0.53, 0.42],
+        [0.83, 0.68],
+      ] as const) {
+        const [x, y] = point(u, v)
+        const glow = c.createRadialGradient(x, y, 1, x, y, 44)
+        glow.addColorStop(0, '#9cffff')
+        glow.addColorStop(0.16, '#138affbb')
+        glow.addColorStop(1, '#108aff00')
+        c.fillStyle = glow
+        c.fillRect(x - 44, y - 44, 88, 88)
+        c.strokeStyle = '#93dfff'
+        c.beginPath()
+        c.arc(x, y, 11, 0, Math.PI * 2)
+        c.stroke()
+        c.fillStyle = 'white'
+        c.beginPath()
+        c.arc(x, y, 4, 0, Math.PI * 2)
+        c.fill()
+      }
+    }
+    const observer = new ResizeObserver(() => draw(ctx))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  return <canvas ref={canvas} aria-hidden="true" />
+}
+export default function Login({
+  expired,
+  signedIn,
+}: {
+  expired: boolean
+  signedIn: (auth: { user: User; token: string; expires: number }) => void
+}) {
+  const [visible, toggle] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, fail] = useState<Error>()
+  return (
+    <main className="login">
+      <section className="scene">
+        <Brand />
+        <div>
+          <h1>
+            Detect. Automate.
+            <br />
+            Resolve. Verify.
+          </h1>
+          <p>Incident management for engineering teams.</p>
+        </div>
+        <Terrain />
+      </section>
+      <section className="auth">
+        <Brand />
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (busy) return
+            setBusy(true)
+            fail(undefined)
+            try {
+              const body = Object.fromEntries(new FormData(e.currentTarget))
+              const { accessToken: token, expiresIn } = await request<{
+                accessToken: string
+                expiresIn: number
+              }>('/auth/login', undefined, body)
+              if (!token || !Number.isFinite(expiresIn))
+                throw Error('Unexpected login response.')
+              const user = await request<User>('/auth/me', {
+                token,
+                signOut: () => {},
+              })
+              signedIn({ user, token, expires: Date.now() + expiresIn * 1000 })
+            } catch (err) {
+              fail(err as Error)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          <h1>Welcome back</h1>
+          <p>
+            {expired
+              ? 'Your session expired. Sign in again.'
+              : 'Sign in to your OpsPlus workspace.'}
+          </p>
+          <label>
+            Email address
+            <div className="inputIcon">
+              <Mail />
+              <input
+                name="email"
+                type="email"
+                placeholder="you@company.com"
+                autoComplete="username"
+                required
+              />
+            </div>
+          </label>
+          <label htmlFor="password">Password</label>
+          <div className="inputIcon">
+            <LockKeyhole />
+            <input
+              id="password"
+              type={visible ? 'text' : 'password'}
+              name="password"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              aria-label={visible ? 'Hide password' : 'Show password'}
+              onClick={() => toggle(!visible)}
+            >
+              {visible ? <EyeOff /> : <Eye />}
+            </button>
+          </div>
+          {error && <Alert error={error} />}
+          <button disabled={busy} className="primary">
+            {busy ? 'Signing in…' : 'Sign in'}
+            <ArrowRight />
+          </button>
+        </form>
+        <Link to="/system/status">
+          <Activity />
+          Infrastructure status
+        </Link>
+      </section>
+    </main>
+  )
+}

@@ -4,9 +4,17 @@
 
 Teams often track bugs in GitHub Issues and then coordinate investigation and fix verification manually. OpsPlus brings manual incident reports and authorised GitHub issues into the same workflow and preserves the evidence used to close each incident.
 
-Phase 2 provides the authenticated incident API, signed GitHub ingestion, server-calculated priority, assignment, private work notes, versioned lifecycle transitions, independent verification, searchable listing and MongoDB statistics. The React page still displays live Express and MongoDB checks. Phase 3 will build the incident workspace in React.
+Phase 3 adds a React operations workspace with authenticated dashboards, My work, a searchable incident explorer, manual reporting, assignments, private notes, resolution, independent review and closure. GitHub imports and manual reports use the same lifecycle. Infrastructure status is available before sign-in.
+
+![Dashboard from an isolated browser run](docs/screenshots/phase-03/dashboard.png)
+
+See [sign-in](docs/screenshots/phase-03/login.png), [investigation](docs/screenshots/phase-03/investigation.png), [verification](docs/screenshots/phase-03/verification.png) and [mobile](docs/screenshots/phase-03/mobile.png).
+
+Follow the [operator guide](docs/ui-workflows.md) to investigate, resolve and verify an incident. Reloading requires reauthentication because the 15-minute token lives in memory. See the [Phase 3 report](docs/phase-03-report.md) for test results and limitations.
 
 ## Quick start
+
+Phase 3 passed 21 API tests, 13 React tests, 28 MongoDB integration tests and the Chrome workflow. See [testing](docs/testing.md) for reproduction steps.
 
 Use a supported Node.js 26 LTS release, npm, Git and Docker Desktop in Linux-container mode. From the workspace root in PowerShell:
 
@@ -38,6 +46,7 @@ npm.cmd run build
 npm.cmd run docker:test:up
 npm.cmd run test:integration
 npm.cmd run test:coverage
+npm.cmd run test:browser
 npm.cmd run docker:down
 ```
 

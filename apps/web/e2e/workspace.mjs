@@ -1,0 +1,379 @@
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+import { randomBytes, randomUUID, createHmac } from 'node:crypto'
+import { spawn, execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as wait } from 'node:timers/promises'
+import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
+import { isolatedUri } from '../../api/tests/fixtures/isolated-uri.ts'
+import { hashPassword } from '../../api/src/modules/auth/password.ts'
+const root = fileURLToPath(new URL('../../../', import.meta.url))
+const dest = root + 'docs/screenshots/phase-03/'
+mkdirSync(dest, { recursive: true })
+const uri = new URL(isolatedUri())
+const database = 'opsplus_test_ui_' + randomUUID().replaceAll('-', '')
+uri.pathname = '/' + database
+const password = randomBytes(24).toString('hex')
+const secret = randomBytes(32).toString('hex')
+const db = mongoose.createConnection(uri.href)
+const api = 'http://127.0.0.1:4098/api'
+const web = 'http://localhost:5198'
+const server = spawn(process.execPath, ['apps/api/src/server.ts'], {
+  cwd: root,
+  env: {
+    ...process.env,
+    NODE_ENV: 'test',
+    PORT: '4098',
+    LOG_LEVEL: 'silent',
+    JWT_SECRET: randomBytes(32).toString('hex'),
+    MONGODB_URI: uri.href,
+    GITHUB_REPOSITORY_IDS: '123',
+    GITHUB_WEBHOOK_SECRET: secret,
+  },
+})
+server.stderr.pipe(process.stderr)
+let browser,
+  vite,
+  stopped = false
+function compose(...args) {
+  execFileSync('docker', ['compose', '--profile', 'test', ...args], {
+    cwd: root,
+    stdio: 'inherit',
+  })
+}
+async function ready() {
+  for (let i = 0; i < 50; i++) {
+    if (
+      await fetch(api + '/ready')
+        .then((r) => r.ok)
+        .catch(() => false)
+    )
+      return
+    await wait(300)
+  }
+  throw Error('Startup failed')
+}
+const errors = []
+try {
+  await db.asPromise()
+  await ready()
+  const passwordHash = await hashPassword(password)
+  await db
+    .collection('users')
+    .insertMany(
+      ['ADMIN', 'REVIEWER', 'VIEWER', 'ENGINEER'].map((role, index) => ({
+        role,
+        email: role.toLowerCase() + '@example.test',
+        name: ['Maya Chen', 'Jon Bell', 'Ari Reed', 'Kam Patel'][index],
+        passwordHash,
+        isActive: true,
+        tokenVersion: 0,
+      })),
+    )
+  process.env.API_PROXY_TARGET = 'http://127.0.0.1:4098'
+  vite = await createServer({
+    root: root + 'apps/web',
+    server: { port: 5198, open: false },
+  })
+  await vite.listen()
+  browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  page.setDefaultTimeout(9000)
+  page.on('pageerror', (e) => {
+    errors.push(e.message)
+    console.log(e.message)
+  })
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('Failed to load resource'))
+      console.log(m.text().slice(0, 250))
+  })
+  page.on('response', (r) => {
+    if (r.status() >= 400) console.log(r.status(), new URL(r.url()).pathname)
+  })
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).first().click()
+  const link = (name) =>
+    page.getByRole('link', { name, exact: true }).first().click()
+  const field = (name) => page.getByLabel(name, { exact: true }).first()
+  const shot = async (name) => {
+    await wait(420)
+    const toast = page.locator('.toast')
+    if ((await toast.isVisible()) && !(await page.locator('dialog').count()))
+      await toast.click().catch(() => {})
+    await page.screenshot({ path: dest + name + '.png', fullPage: true })
+    console.log(name, await page.title())
+  }
+  const login = async (role) => {
+    await field('Email address').fill(role + '@example.test')
+    await field('Password').fill(password)
+    await page.keyboard.press('Enter')
+    await page
+      .getByText('Operations dashboard')
+      .first()
+      .waitFor()
+      .catch(async (error) => {
+        console.log(
+          page.url(),
+          (await page.locator('body').innerText()).slice(0, 400),
+        )
+        throw error
+      })
+  }
+  const logout = async () => {
+    await click('Sign out')
+    await field('Email address').waitFor()
+  }
+  await page.goto(web)
+  await page.getByText('Welcome back').waitFor()
+  await shot('login')
+  await login('admin')
+  await page.getByText('No incidents to show').first().waitFor()
+  await shot('empty')
+  await link('Create incident')
+  await field('Short description').fill(
+    'Checkout requests time out after payment',
+  )
+  await field('Detailed description').fill(
+    'Payment completes but customers see a timeout before the receipt appears.',
+  )
+  await field('Affected service').fill('Checkout API')
+  await page.locator('[name=impact]').selectOption('1')
+  await shot('creation')
+  await click('Create incident')
+  await click('Start investigation')
+  await click('Save changes')
+  await click('Add work note')
+  await field('Private work note').fill(
+    'Confirmed elevated latency in the receipt worker.',
+  )
+  await click('Save changes')
+  await click('Edit assignment')
+  await page.locator('[name=assignedTo]').selectOption({ label: 'Maya Chen' })
+  await click('Save changes')
+  await page
+    .getByText('Reassigned', { exact: true })
+    .or(page.getByText('Assigned', { exact: true }))
+    .first()
+    .waitFor()
+  await shot('investigation')
+  const other = await browser.newPage()
+  await other.goto(page.url())
+  await other.getByLabel('Email address').fill('admin@example.test')
+  await other.getByLabel('Password', { exact: true }).fill(password)
+  await other.getByRole('button', { name: 'Sign in' }).click()
+  await other.getByRole('button', { name: 'Add work note' }).click()
+  await other
+    .getByLabel('Private work note')
+    .fill('Concurrent update confirmed')
+  await click('Add work note')
+  await field('Private work note').fill('Draft survives conflict')
+  await other.getByRole('button', { name: 'Save changes' }).click()
+  await other.getByText(/Concurrent update confirmed/).waitFor()
+  await click('Save changes')
+  await click('Use latest version')
+  assert.equal(
+    await field('Private work note').inputValue(),
+    'Draft survives conflict',
+  )
+  await click('Save changes')
+  await page.getByText(/Draft survives conflict/).waitFor()
+  await other.close()
+  console.log('Stale version rejected and draft retained')
+  async function resolve() {
+    await click('Resolve incident')
+    await click('Save changes')
+    assert.equal((await page.locator('dialog :invalid').count()) > 0, true)
+    await page.locator('[name=resolutionCode]').selectOption('Code Fix')
+    await field('Resolution notes').fill(
+      'Restored the receipt worker and validated request latency.',
+    )
+    await click('Save changes')
+    await page
+      .getByText('A different reviewer must verify your resolution.')
+      .waitFor()
+  }
+  await resolve()
+  await shot('detail')
+  const body = JSON.stringify({
+    action: 'opened',
+    repository: { id: 123, full_name: 'example/platform' },
+    issue: {
+      id: 77,
+      number: 77,
+      title: 'Deploy job fails on a clean runner',
+      body: 'The release workflow cannot find its build artifact.',
+      html_url: 'https://github.com/example/platform/issues/77',
+      user: { login: 'reporter' },
+      labels: [{ name: 'bug' }],
+    },
+  })
+  const webhook = await fetch(api + '/webhooks/github', {
+    method: 'POST',
+    body,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-GitHub-Delivery': randomUUID(),
+      'X-GitHub-Event': 'issues',
+      'X-Hub-Signature-256':
+        'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
+    },
+  })
+  assert.equal(webhook.status, 201)
+  await link('GitHub integration')
+  await page.getByText('Deploy job fails on a clean runner').waitFor()
+  await shot('github')
+  await link('OPS-000002')
+  await page.getByText('Issue #77').waitFor()
+  await click('Start investigation')
+  await click('Save changes')
+  await resolve()
+  await link('All incidents')
+  await page.getByText('Checkout requests time out after payment').waitFor()
+  await click('Filters')
+  await shot('explorer')
+  await link('Dashboard')
+  await click('Refresh')
+  await page.getByText('Deploy job fails on a clean runner').waitFor()
+  await shot('dashboard')
+  await page.addScriptTag({ path: root + 'node_modules/axe-core/axe.min.js' })
+  console.log(
+    'Dashboard automated audit',
+    await page.evaluate(async () =>
+      (await window.axe.run()).violations.map((v) => [
+        v.id,
+        v.impact,
+        v.nodes[0].html.slice(0, 130),
+      ]),
+    ),
+  )
+  await click('Search incidents')
+  await page.keyboard.press('Escape')
+  await wait(200)
+  await page
+    .getByRole('button', { name: 'Search incidents' })
+    .evaluate((node) => {
+      if (document.activeElement !== node) throw Error('Focus was not restored')
+    })
+  await link('My work')
+  await shot('my-work')
+  await link('My profile')
+  await shot('profile')
+  await logout()
+  await login('reviewer')
+  await link('Verification centre')
+  await page.getByText('Checkout requests time out after payment').waitFor()
+  await shot('verification')
+  await link('OPS-000001')
+  await click('Review resolution')
+  await field('Test performed').fill('Retried the original checkout.')
+  await field('Expected result').fill('A receipt appears.')
+  await field('Actual result').fill('No receipt appeared on retry.')
+  await field('Failed').check()
+  await click('Save changes')
+  await page.locator('.actions .badge.IN_PROGRESS').waitFor()
+  await logout()
+  await login('admin')
+  await link('All incidents')
+  await link('OPS-000001')
+  await resolve()
+  await logout()
+  await login('reviewer')
+  await link('Verification centre')
+  for (const number of ['OPS-000001', 'OPS-000002']) {
+    await link(number)
+    await click('Review resolution')
+    await click('Save changes')
+    assert.ok(await page.locator('dialog :invalid').count())
+    await field('Test performed').fill(
+      'Repeated the reported workflow in staging.',
+    )
+    await field('Expected result').fill('Operation completes without an error.')
+    await field('Actual result').fill('Completed successfully in three trials.')
+    await field('Passed').check()
+    await page.locator('dialog').evaluate((d) => (d.scrollTop = 0))
+    await shot('review')
+    await click('Save changes')
+    await click('Close incident')
+    await click('Save changes')
+    await page.locator('.actions .badge.CLOSED').waitFor()
+    await link('Verification centre')
+  }
+  assert.equal(
+    await db.collection('incidents').countDocuments({ status: 'CLOSED' }),
+    2,
+  )
+  await link('Infrastructure status')
+  await page.getByText('Database connected').waitFor()
+  await shot('status')
+  if (process.argv.includes('--outage')) {
+    compose('stop', 'mongodb-test')
+    stopped = true
+    await click('Refresh status')
+    await page.getByText('Database unavailable').waitFor()
+    await shot('outage')
+    await link('All incidents')
+    await click('Refresh')
+    await page.getByRole('alert').first().waitFor()
+    compose('up', '-d', '--wait', 'mongodb-test')
+    stopped = false
+    await ready()
+    await click('Refresh')
+    await link('OPS-000001')
+    await page.locator('.actions .badge.CLOSED').waitFor()
+  }
+  await link('Dashboard')
+  await page.getByText('Recent incidents').waitFor()
+  for (const width of [1440, 1024, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 })
+    await wait(350)
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    )
+    if (width === 390) await shot('mobile')
+  }
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  await click('Open navigation')
+  await page.keyboard.press('Escape')
+  await click('Search incidents')
+  await page.keyboard.press('Escape')
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await click('Open navigation')
+  await page.keyboard.press('Escape')
+  await click('Open navigation')
+  await page.keyboard.press('Escape')
+  await click('Search incidents')
+  await page.getByRole('combobox').fill('OPS-000001')
+  await page.getByRole('option').first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('.actions .badge.CLOSED').waitFor()
+  await page
+    .getByRole('heading', { name: 'Checkout requests time out after payment' })
+    .waitFor()
+  await shot('mobile-detail')
+  await click('Open navigation')
+  await link('All incidents')
+  await page.getByText('Deploy job fails on a clean runner').waitFor()
+  await click('Filters')
+  await shot('mobile-explorer')
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    360,
+  )
+  assert.deepEqual(errors, [])
+  console.log('Browser journey passed')
+} finally {
+  if (stopped) compose('up', '-d', '--wait', 'mongodb-test')
+  await browser?.close()
+  await vite?.close()
+  server.kill()
+  if (db.name === database && db.db)
+    for (const name of ['incidents', 'users', 'incidentcounters'])
+      if (await db.db.listCollections({ name }).hasNext())
+        await db.db.dropCollection(name)
+  await db.destroy()
+}
