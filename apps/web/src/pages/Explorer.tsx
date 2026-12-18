@@ -273,7 +273,8 @@ export default function Explorer() {
                 'CANCELED',
               ])}
             {filter('priority', 'Priority', ['P1', 'P2', 'P3', 'P4'])}
-            {!github && filter('source', 'Source', ['MANUAL', 'GITHUB'])}
+            {!github &&
+              filter('source', 'Source', ['MANUAL', 'GITHUB', 'MONITORING'])}
             {!mine && (
               <label>
                 Assigned to

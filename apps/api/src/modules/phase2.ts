@@ -1,4 +1,6 @@
 import type { Connection } from 'mongoose'
+import { engine } from './monitoring/engine.ts'
+import { monitoringRoutes } from './monitoring/routes.ts'
 import type { Config } from '../config/env.ts'
 import { auth } from './auth/auth.ts'
 import { userModel } from './auth/user.ts'
@@ -25,8 +27,13 @@ export async function phase2Routes(database: Connection, config: Config) {
   const authentication = config.JWT_SECRET
     ? auth(users, config.JWT_SECRET)
     : undefined
+  const jobs = engine(database, models, users)
+  await jobs.init()
   return {
     auth: authentication?.router,
+    monitoring: authentication
+      ? monitoringRoutes(jobs, authentication.authenticate)
+      : undefined,
     incidents: authentication
       ? incidentRoutes(service, authentication.authenticate)
       : undefined,

@@ -88,6 +88,22 @@ function Lookup({ close }: { close: () => void }) {
     </Modal>
   )
 }
+function Alerts() {
+  const unread = useData<{ count: number }>(
+    '/notifications/unread-count',
+    true,
+    30000,
+  )
+  return (
+    <Link
+      aria-label={'Notifications ' + (unread.data?.count ?? '')}
+      to="/reliability/notifications"
+    >
+      <Inbox aria-hidden="true" />
+      {unread.data?.count ?? ''}
+    </Link>
+  )
+}
 export default function Shell({ children }: { children: ReactNode }) {
   const { user, signOut } = useSession()
   const [compact, collapse] = useState(false)
@@ -101,12 +117,20 @@ export default function Shell({ children }: { children: ReactNode }) {
     ['Incidents', 'All incidents', '/incidents', PanelsTopLeft],
     ['', 'Create incident', '/incidents/new', Plus],
     ['', 'Verification centre', '/verification', ShieldCheck],
-    ['Automation', 'GitHub integration', '/integrations/github', Github],
+    ['Automation', 'Monitoring', '/reliability/services', Activity],
+    ['', 'Service levels', '/reliability/slas', ShieldCheck],
+    ['', 'Routing rules', '/reliability/rules', PanelsTopLeft],
+    ['', 'GitHub integration', '/integrations/github', Github],
     ['System', 'Infrastructure status', '/system/status', Activity],
     ['', 'My profile', '/settings/profile', UserRound],
   ] as const
   const title =
-    links.find((link) => link[2] === pathname)?.[1] || 'Incident details'
+    links.find((link) => link[2] === pathname)?.[1] ||
+    (pathname === '/reliability/notifications'
+      ? 'Notifications'
+      : pathname.startsWith('/reliability/services/')
+        ? 'Service details'
+        : 'Incident details')
   useEffect(() => {
     document.title = title + ' · OpsPlus'
     open(false)
@@ -203,6 +227,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           >
             <Menu />
           </button>
+          <Alerts />
           <div className="crumb">
             <Link to="/dashboard">Workspace</Link> / {title}
           </div>

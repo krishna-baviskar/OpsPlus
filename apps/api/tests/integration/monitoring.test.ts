@@ -1,0 +1,115 @@
+import { it, expect } from 'vitest'
+import express from 'express'
+import request from 'supertest'
+import { monitoringRoutes } from '../../src/modules/monitoring/routes.ts'
+import { randomUUID } from 'node:crypto'
+import { openDatabase } from '../../src/database/mongoose.ts'
+import { isolatedUri } from '../fixtures/isolated-uri.ts'
+import { engine } from '../../src/modules/monitoring/engine.ts'
+import { incidentModels } from '../../src/modules/incidents/model.ts'
+import { userModel } from '../../src/modules/auth/user.ts'
+it('fences stale claims, recovers pending work and deduplicates outages and SLA alerts', async () => {
+  const url = new URL(isolatedUri())
+  const database = 'opsplus_test_worker_' + randomUUID().replaceAll('-', '')
+  url.pathname = '/' + database
+  const db = await openDatabase(url.href).asPromise()
+  try {
+    const models = incidentModels(db),
+      users = userModel(db)
+    await models.incidents.init()
+    await models.counters.create({ _id: 'incidents', sequence: 0 })
+    await users.create({
+      name: 'Test',
+      email: 'test@example.com',
+      role: 'ADMIN',
+      passwordHash: 'unused',
+    })
+    const jobs = engine(db, models, users)
+    await jobs.init()
+    const app = express()
+    app.use(
+      '/api',
+      monitoringRoutes(jobs, async () => ({
+        id: 'viewer',
+        name: 'Viewer',
+        role: 'VIEWER',
+        email: 'viewer@example.com',
+        isActive: true,
+      })),
+    )
+    await request(app).get('/api/monitoring/services').expect(200)
+    await request(app).post('/api/monitoring/services').expect(403)
+    await request(app).patch('/api/monitoring/services/abc').expect(403)
+    await request(app).post('/api/monitoring/services/abc/check').expect(403)
+    await jobs.services.insertOne({
+      name: 'Orders',
+      endpointUrl: 'https://ops.example.com/',
+      description: '',
+      createdBy: 'test',
+      createdAt: new Date(),
+      intervalSeconds: 60,
+      timeoutMs: 5000,
+      environment: 'Production',
+      critical: true,
+      serviceType: 'API',
+      ownerGroup: 'Orders',
+      enabled: true,
+      health: 'UNKNOWN',
+      failures: 0,
+      successes: 0,
+      failureThreshold: 1,
+      recoveryThreshold: 2,
+      expectedStatusCodes: [200],
+      next: new Date(),
+    })
+    const fail = async () => ({
+      kind: 'TIMEOUT',
+      latencyMs: 100,
+      ok: false,
+      statusCode: undefined,
+    })
+    expect(
+      await jobs.check(async () => {
+        await jobs.services.updateOne({}, { $set: { until: new Date(0) } })
+        return fail()
+      }),
+    ).toBe(false)
+    expect(
+      (await Promise.all([jobs.check(fail), jobs.check(fail)])).filter(Boolean),
+    ).toHaveLength(1)
+    const restart = engine(db, models, users)
+    await Promise.all(Array.from({ length: 20 }, () => restart.drain()))
+    expect(await jobs.history.countDocuments()).toBe(1)
+    expect(await jobs.incidents.countDocuments()).toBe(1)
+    const incident = await jobs.incidents.findOne().orFail()
+    expect(incident.assignmentGroup).toBe('Orders')
+    await jobs.incidents.collection.updateOne(
+      { _id: incident._id },
+      { $set: { createdAt: new Date(Date.now() - 7200000) } },
+    )
+    for (let i = 0; i < 4; i++) await jobs.reconcile()
+    expect(await jobs.notices.countDocuments()).toBe(3)
+    for (let i = 0; i < 2; i++) {
+      await jobs.services.updateOne({}, { $set: { next: new Date() } })
+      await jobs.check(async () => ({
+        kind: 'SUCCESS',
+        latencyMs: 10,
+        ok: true,
+        statusCode: 200,
+      }))
+      await jobs.drain()
+    }
+    expect((await jobs.services.findOne())?.health).toBe('HEALTHY')
+    expect((await jobs.incidents.findOne())?.status).toBe('NEW')
+    expect(
+      await jobs.incidents.countDocuments({
+        'activity.action': 'SERVICE_RECOVERED',
+      }),
+    ).toBe(1)
+  } finally {
+    if (db.name === database && db.db)
+      for (const collection of await db.db.collections())
+        await collection.drop()
+    await db.destroy()
+  }
+}, 20000)

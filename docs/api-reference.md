@@ -82,3 +82,21 @@ Phase 2 returns `{ success: true, data, requestId }` or `{ success: false, error
 | 429    | LOGIN_RATE_LIMIT                                                 |
 | 500    | INTERNAL_ERROR                                                   |
 | 503    | DATABASE_UNAVAILABLE or failed readiness                         |
+
+## Phase 4 service monitoring
+
+All paths use the /api prefix and bearer authentication. Monitoring writes require ADMIN. Registration accepts name, endpointUrl and environment (Production, Staging or Development). Optional fields include serviceType (API or WEBSITE), description, critical, ownerGroup, intervalSeconds (30–3600), timeoutMs (500–10000), failureThreshold and recoveryThreshold (1–10), and expectedStatusCodes (up to ten 2xx codes).
+
+| Method     | Path                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| GET, POST  | /monitoring/services                                                                              |
+| GET, PATCH | /monitoring/services/:id                                                                          |
+| POST       | /monitoring/services/:id/enable, /monitoring/services/:id/disable, /monitoring/services/:id/check |
+| GET        | /monitoring/services/:id/history?days=1, /monitoring/overview, /monitoring/worker-status          |
+| GET        | /automation/rules                                                                                 |
+| GET        | /slas/policies, /slas/overview, /slas/incidents, /incidents/:id/sla                               |
+| GET        | /notifications, /notifications/unread-count                                                       |
+| PATCH      | /notifications/:id/read                                                                           |
+| POST       | /notifications/read-all                                                                           |
+
+PATCH supports the timing, thresholds, expected codes, criticality and owner group. An immediate check queues work. Repeated manual requests within 30 seconds return 409. The service list and active SLA list return up to 100 records. History returns up to 50 recent checks plus aggregates for 1, 7 or 30 days.

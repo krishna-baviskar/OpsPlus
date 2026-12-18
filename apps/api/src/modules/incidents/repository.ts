@@ -26,7 +26,7 @@ export function event(
   return {
     eventId: randomUUID(),
     action,
-    actorType: actorId === 'github' ? 'SYSTEM' : 'USER',
+    actorType: ['github','automation'].includes(actorId) ? 'SYSTEM' : 'USER',
     actorId,
     timestamp: new Date(),
     ...fields,

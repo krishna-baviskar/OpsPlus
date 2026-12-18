@@ -10,7 +10,7 @@ import mongoose from 'mongoose'
 import { isolatedUri } from '../../api/tests/fixtures/isolated-uri.ts'
 import { hashPassword } from '../../api/src/modules/auth/password.ts'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const dest = root + 'docs/screenshots/phase-03/'
+const dest = root + 'docs/screenshots/phase-04/'
 mkdirSync(dest, { recursive: true })
 const uri = new URL(isolatedUri())
 const database = 'opsplus_test_ui_' + randomUUID().replaceAll('-', '')
@@ -25,6 +25,7 @@ const server = spawn(process.execPath, ['apps/api/src/server.ts'], {
   env: {
     ...process.env,
     NODE_ENV: 'test',
+    MONITOR_URLS: 'https://ops.example.com/health',
     PORT: '4098',
     LOG_LEVEL: 'silent',
     JWT_SECRET: randomBytes(32).toString('hex'),
@@ -34,6 +35,7 @@ const server = spawn(process.execPath, ['apps/api/src/server.ts'], {
   },
 })
 server.stderr.pipe(process.stderr)
+let testWorker
 let browser,
   vite,
   stopped = false
@@ -60,18 +62,16 @@ try {
   await db.asPromise()
   await ready()
   const passwordHash = await hashPassword(password)
-  await db
-    .collection('users')
-    .insertMany(
-      ['ADMIN', 'REVIEWER', 'VIEWER', 'ENGINEER'].map((role, index) => ({
-        role,
-        email: role.toLowerCase() + '@example.test',
-        name: ['Maya Chen', 'Jon Bell', 'Ari Reed', 'Kam Patel'][index],
-        passwordHash,
-        isActive: true,
-        tokenVersion: 0,
-      })),
-    )
+  await db.collection('users').insertMany(
+    ['ADMIN', 'REVIEWER', 'VIEWER', 'ENGINEER'].map((role, index) => ({
+      role,
+      email: role.toLowerCase() + '@example.test',
+      name: ['Maya Chen', 'Jon Bell', 'Ari Reed', 'Kam Patel'][index],
+      passwordHash,
+      isActive: true,
+      tokenVersion: 0,
+    })),
+  )
   process.env.API_PROXY_TARGET = 'http://127.0.0.1:4098'
   vite = await createServer({
     root: root + 'apps/web',
@@ -308,6 +308,23 @@ try {
   await page.getByText('Database connected').waitFor()
   await shot('status')
   if (process.argv.includes('--outage')) {
+    testWorker = spawn(
+      process.execPath,
+      ['apps/api/src/workers/monitoring.worker.ts'],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          NODE_ENV: 'test',
+          MONGODB_URI: uri.href,
+          MONITOR_URLS: '',
+        },
+      },
+    )
+    const heartbeats = db.collection('heartbeats')
+    for (let i = 0; i < 50 && !(await heartbeats.findOne()); i++)
+      await wait(200)
+    assert.ok(await heartbeats.findOne())
     compose('stop', 'mongodb-test')
     stopped = true
     await click('Refresh status')
@@ -318,6 +335,15 @@ try {
     await page.getByRole('alert').first().waitFor()
     compose('up', '-d', '--wait', 'mongodb-test')
     stopped = false
+    const restored = new Date()
+    for (
+      let i = 0;
+      i < 60 && !(await heartbeats.findOne({ at: { $gte: restored } }));
+      i++
+    )
+      await wait(200)
+    assert.ok(await heartbeats.findOne({ at: { $gte: restored } }))
+    testWorker.kill()
     await ready()
     await click('Refresh')
     await link('OPS-000001')
@@ -364,15 +390,125 @@ try {
     await page.evaluate(() => document.documentElement.scrollWidth),
     360,
   )
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await logout()
+  await login('admin')
+  await link('Monitoring')
+  await click('Register service')
+  await field('Service name').fill('Checkout API')
+  await field('Approved HTTPS endpoint').fill('https://ops.example.com/health')
+  await click('Save')
+  await link('Checkout API')
+  const { engine } = await import('../../api/src/modules/monitoring/engine.ts')
+  const { incidentModels } =
+    await import('../../api/src/modules/incidents/model.ts')
+  const { userModel } = await import('../../api/src/modules/auth/user.ts')
+  const jobs = engine(db, incidentModels(db), userModel(db))
+  async function sample(ok) {
+    await jobs.services.updateOne({}, { $set: { next: new Date() } })
+    assert.equal(
+      await jobs.check(async () => ({
+        ok,
+        kind: ok ? 'SUCCESS' : 'HTTP_ERROR',
+        statusCode: ok ? 200 : 503,
+        latencyMs: 24,
+      })),
+      true,
+    )
+    await jobs.drain()
+  }
+  for (let i = 0; i < 4; i++) await sample(false)
+  assert.equal(await jobs.incidents.countDocuments({ source: 'MONITORING' }), 1)
+  await jobs.reconcile()
+  await page
+    .getByText('Down', { exact: true })
+    .first()
+    .waitFor({ timeout: 22000 })
+  await shot('monitoring')
+  await page.setViewportSize({ width: 360, height: 820 })
+  await shot('mobile-monitoring')
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    360,
+  )
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await link('Service levels')
+  await page.getByText('OPS-000003').first().waitFor()
+  await shot('slas')
+  await sample(true)
+  await sample(true)
+  await jobs.reconcile()
+  await page
+    .getByRole('link', { name: /Notifications/ })
+    .first()
+    .click()
+  await page
+    .getByText(/SERVICE RECOVERED/)
+    .first()
+    .waitFor()
+  await shot('notifications')
+  await click('Mark all read')
+  await page
+    .getByRole('button', { name: 'Mark read', exact: true })
+    .first()
+    .waitFor({ state: 'hidden' })
+  await link('Monitoring')
+  await page
+    .getByText('Healthy', { exact: true })
+    .first()
+    .waitFor({ timeout: 22000 })
+  await shot('recovery')
+  await link('All incidents')
+  await link('OPS-000003')
+  await click('Start investigation')
+  await click('Save changes')
+  await resolve()
+  await logout()
+  await login('reviewer')
+  await link('Verification centre')
+  await link('OPS-000003')
+  await click('Review resolution')
+  await field('Test performed').fill('Repeated checkout after recovery')
+  await field('Expected result').fill('Checkout returns a confirmation')
+  await field('Actual result').fill('Confirmation received')
+  await field('Passed').check()
+  await click('Save changes')
+  await click('Close incident')
+  await click('Save changes')
+  await page.locator('.actions .badge.CLOSED').waitFor()
+  for (let i = 0; i < 3; i++) await sample(false)
+  assert.equal(
+    await jobs.incidents.countDocuments({
+      source: 'MONITORING',
+      status: 'CLOSED',
+    }),
+    1,
+  )
+  assert.equal(
+    await jobs.incidents.countDocuments({
+      source: 'MONITORING',
+      status: 'NEW',
+    }),
+    1,
+  )
   assert.deepEqual(errors, [])
   console.log('Browser journey passed')
 } finally {
   if (stopped) compose('up', '-d', '--wait', 'mongodb-test')
   await browser?.close()
   await vite?.close()
+  testWorker?.kill()
   server.kill()
   if (db.name === database && db.db)
-    for (const name of ['incidents', 'users', 'incidentcounters'])
+    for (const name of [
+      'incidents',
+      'users',
+      'incidentcounters',
+      'checks',
+      'monitors',
+      'heartbeats',
+      'notifications',
+    ])
       if (await db.db.listCollections({ name }).hasNext())
         await db.db.dropCollection(name)
   await db.destroy()

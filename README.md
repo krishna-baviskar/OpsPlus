@@ -53,3 +53,7 @@ npm.cmd run docker:down
 Phase 2 is single-tenant with a process-local login limiter and a bounded embedded audit timeline. GitHub delivery is synchronous. The local signed webhook demonstration and remaining assessment work are documented in the [Phase 2 execution report](docs/phase-02-report.md).
 
 See [Windows setup](docs/setup.md), [architecture](docs/architecture.md), [database operations](docs/database.md), [development](docs/development.md), [testing](docs/testing.md), [security](docs/security.md) and [CodeZero review prompts](docs/code0-experience.md).
+
+## Phase 4 service monitoring
+
+Use [Monitoring](http://localhost:5173/reliability/services) to register approved HTTPS services and inspect outage history. Configure [approved destinations](docs/monitoring-security.md) in apps/api/.env before starting the API and run `npm run dev:worker` alongside the development servers. See the [Phase 4 report](docs/phase-04-report.md).

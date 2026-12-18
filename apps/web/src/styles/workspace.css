@@ -612,6 +612,7 @@ tbody tr:hover {
   white-space: nowrap;
   animation: pop var(--standard) var(--ease);
 }
+.DOWN,
 .P1,
 .CANCELED,
 .alert {
@@ -623,6 +624,7 @@ tbody tr:hover {
   background: #392f21;
   color: #ffd191;
 }
+.HEALTHY,
 .VERIFIED,
 .RESOLVED,
 .toast {

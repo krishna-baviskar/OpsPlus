@@ -14,6 +14,7 @@ import { Loading } from './components/ui/Kit'
 import { Foundation } from './pages/Foundation'
 import Login from './pages/Login'
 import Shell from './pages/Shell'
+const Reliability = lazy(() => import('./pages/Reliability'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Explorer = lazy(() => import('./pages/Explorer'))
 const Create = lazy(() => import('./pages/Create'))
@@ -122,6 +123,10 @@ export function App() {
                     <Suspense fallback={<Loading />}>
                       <Routes>
                         <Route path="/dashboard" element={<Dashboard />} />
+                        <Route
+                          path="/reliability/:section/:id?"
+                          element={<Reliability />}
+                        />
                         {['/incidents', '/my-work', '/integrations/github'].map(
                           (path) => (
                             <Route

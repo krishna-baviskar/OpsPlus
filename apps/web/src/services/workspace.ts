@@ -10,6 +10,7 @@ export type User = {
 export type Incident = {
   _id: string
   incidentNumber: string
+  monitorId?: string
   shortDescription: string
   description: string
   status: string
@@ -138,12 +139,17 @@ export async function request<T>(
     )
   }
 }
-export function useData<T>(path: string, enabled = true) {
+export function useData<T>(
+  path: string,
+  enabled = true,
+  refetchInterval: number | false = false,
+) {
   const session = useSession()
   return useQuery({
     queryKey: ['workspace', session.user.id, path],
     queryFn: ({ signal }) => request<T>(path, session, undefined, signal),
     enabled,
+    refetchInterval,
     staleTime: 15000,
     retry: false,
     refetchOnWindowFocus: false,

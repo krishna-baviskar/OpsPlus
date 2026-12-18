@@ -272,6 +272,18 @@ export function incidentService(models: IncidentModels, users: Users) {
       action = 'RESOLUTION_REJECTED'
     }
     if (record.status === 'CLOSED') {
+      if (
+        record.monitorId &&
+        (await incidents.exists({
+          monitorId: record.monitorId,
+          status: { $nin: ['CLOSED', 'CANCELED'] },
+        }))
+      )
+        throw new ApiError(
+          409,
+          'ACTIVE_OUTAGE',
+          'This service already has an active incident.',
+        )
       fields.reopenedAt = now
       fields.verificationStatus = 'PENDING'
       action = 'REOPENED'

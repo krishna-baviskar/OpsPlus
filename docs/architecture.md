@@ -30,3 +30,7 @@ The manual and GitHub adapters validate their input and use the same incident sc
 The repository uses an atomic version-and-status predicate and writes related state fields and an embedded audit entry together. Connection startup waits for feature indexes when the new routes are enabled. The unique GitHub issue index prevents duplicates across instances, including concurrent requests that pass the initial lookup.
 
 Future integration boundaries include additional ingestion adapters, repository administration, a durable webhook queue, tenant isolation, service levels, escalation and notification workers, dedicated audit storage and distributed tracing.
+
+## Phase 4 service monitoring
+
+The [monitoring worker](monitoring-architecture.md) shares the API database and incident lifecycle. It runs in a separate Node process.

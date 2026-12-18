@@ -81,6 +81,9 @@ export function incidentModels(connection: Connection) {
       verifiedBy: userReference,
       evidenceReferences: [String],
       github,
+      notifiedVersion: { type: Number, select: false },
+      monitorId: String,
+      signalId: String,
       activity: { type: [activity], select: false },
     },
     { timestamps: true, versionKey: false },
@@ -96,6 +99,19 @@ export function incidentModels(connection: Connection) {
       },
     },
   )
+  schema.index(
+    { monitorId: 1 },
+    {
+      unique: true,
+      partialFilterExpression: {
+        monitorId: { $type: 'string' },
+        status: {
+          $in: statuses.filter((s) => s !== 'CLOSED' && s !== 'CANCELED'),
+        },
+      },
+    },
+  )
+  schema.index({ signalId: 1 }, { unique: true, sparse: true })
   schema.index({ createdAt: -1, _id: -1 })
   schema.index({ status: 1, createdAt: -1, _id: -1 })
   schema.index({ priority: 1, status: 1, createdAt: -1 })

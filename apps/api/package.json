@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev:worker": "node --env-file-if-exists=.env src/workers/monitoring.worker.ts",
+    "worker:start": "node --env-file-if-exists=.env dist/workers/monitoring.worker.js",
     "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",

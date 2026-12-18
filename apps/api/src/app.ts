@@ -42,6 +42,7 @@ export function createApp({ config, logger, isReady, modules }: Dependencies) {
   app.use(express.json({ limit: '32kb' }))
   app.use('/api', healthRoutes(isReady, config.NODE_ENV))
   if (modules?.auth) app.use('/api/auth', modules.auth)
+  if (modules?.monitoring) app.use('/api', modules.monitoring)
   if (modules?.incidents) app.use('/api/incidents', modules.incidents)
   app.use((_request, response) => {
     response.status(404).json({

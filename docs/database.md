@@ -39,3 +39,7 @@ On startup with incident routes enabled, the API initializes collections and ind
 An incident's state, version, associated details and audit event use one conditional document update. No replica-set transaction is required. The sequence increment and incident insert are separate writes. GitHub concurrent duplicate insertions resolve via the unique index and a canonical read. Audit events are immutable through the API. An atomic limit of 200 audit entries per incident protects the document size; reaching it rejects further mutations with HTTP 409 until an archival strategy is available.
 
 Tests use the isolated Compose service on port 27019. Phase 2 fixtures use temporary logical databases inside that service and remove only their generated collections.
+
+## Phase 4 service monitoring
+
+Monitors index unique endpointUrl and enabled/next. Checks index unique sample ID and service/time with a 30-day TTL. Heartbeats expire after five minutes. Notifications index user/read/time and unique user/key. Incident indexes enforce [outage correlation](incident-correlation.md).

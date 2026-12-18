@@ -29,3 +29,7 @@ npm.cmd run test:browser
 ```
 
 The local run passed 21 API, 13 React and 28 MongoDB tests. The Chrome workflow also passed. To exercise recovery, run `npm.cmd run test:browser -- --outage` with Docker on PATH when no other test clients are using the engine. This temporarily stops and restarts mongodb-test.
+
+## Phase 4 service monitoring
+
+See [worker and browser verification](phase-04-testing.md). Browser captures now go to docs/screenshots/phase-04.

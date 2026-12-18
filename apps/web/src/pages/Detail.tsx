@@ -277,7 +277,13 @@ export default function Detail() {
         {item.incidentNumber}
         <Badge value={item.status} />
         <Badge value={item.priority} />
-        {pretty(item.source)}
+        {item.monitorId ? (
+          <Link to={'/reliability/services/' + item.monitorId}>
+            Monitoring history
+          </Link>
+        ) : (
+          pretty(item.source)
+        )}
       </div>
       <h1>{item.shortDescription}</h1>
       <div className="actions">

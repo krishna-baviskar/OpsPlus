@@ -13,3 +13,7 @@ Compose binds MongoDB ports to host loopback and uses distinct generated credent
 - Strict Zod schemas bound input sizes and whitelist fields and query parameters. Work notes stay in the restricted activity endpoint. Treat externally supplied text and evidence references as plain text when rendering the frontend.
 
 Production deployment needs HTTPS, scoped database credentials, managed secrets, distributed login throttling for multiple instances, and a session and account administration policy.
+
+## Phase 4 service monitoring
+
+The [destination policy](monitoring-security.md) restricts monitoring to HTTPS endpoints on an operator-managed list. Only administrators may register, change or schedule checks.
