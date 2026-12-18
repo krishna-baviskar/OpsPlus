@@ -1,0 +1,43 @@
+name: opsplus
+x-mongo: &mongo
+  image: mongo:8.0
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - >-
+        test "$$(cat /proc/1/comm)" = mongod &&
+        mongosh --quiet --host 127.0.0.1 --authenticationDatabase admin
+        -u "$${MONGO_INITDB_ROOT_USERNAME}" -p "$${MONGO_INITDB_ROOT_PASSWORD}"
+        --eval 'if (!db.adminCommand({ping: 1}).ok) quit(1)'
+    interval: 5s
+    timeout: 4s
+    retries: 12
+    start_period: 20s
+services:
+  mongodb:
+    <<: *mongo
+    container_name: opsplus-mongo-dev
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: opsplus_dev
+    ports:
+      - '127.0.0.1:${MONGO_DEV_PORT:-27018}:27017'
+    volumes:
+      - opsplus-mongo-dev-data:/data/db
+  mongodb-test:
+    <<: *mongo
+    container_name: opsplus-mongo-test
+    profiles: [test]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_TEST_USERNAME:?Set MONGO_TEST_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_TEST_PASSWORD:?Set MONGO_TEST_PASSWORD}
+      MONGO_INITDB_DATABASE: opsplus_test
+    ports:
+      - '127.0.0.1:${MONGO_TEST_PORT:-27019}:27017'
+    volumes:
+      - opsplus-mongo-test-data:/data/db
+volumes:
+  opsplus-mongo-dev-data:
+  opsplus-mongo-test-data:
