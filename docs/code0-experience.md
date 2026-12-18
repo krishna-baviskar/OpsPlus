@@ -7,3 +7,17 @@ Open CodeZero Chat in VS Code with the OpsPlus repository and submit:
 > Review the OpsPlus Phase 1 foundation, including its npm workspace architecture, TypeScript configuration, Docker Compose MongoDB services, environment management and Express startup lifecycle. Identify functional errors, security weaknesses, maintainability problems and unnecessary complexity. Suggest specific corrections and explain the reasoning.
 
 Record the date, actual response, decisions, affected files, independent execution results and outcome. Remaining candidate activities cover webhook integration, incident deduplication, verification workflows and integration debugging. Codex assisted with Phase 1 implementation and local checks.
+
+## Phase 2 activities
+
+On 2026-12-19, Frigga Code0 2.3.5 was still present in the VS Code extensions directory. The extension chat is available through VS Code, while this session has no programmatic chat interface. Both activities are pending. There are no CodeZero responses, screenshots or accepted findings to record.
+
+### Activity A — Database and concurrency review
+
+> Review the OpsPlus incident model, MongoDB unique indexes, atomic incident numbering, GitHub webhook idempotency and optimistic concurrency controls. Identify race conditions, duplicate incident risks, data consistency issues and incorrect query patterns. Suggest precise improvements and explain how to test them.
+
+### Activity B — Webhook security review
+
+> Review the OpsPlus GitHub webhook implementation for raw-body handling, HMAC-SHA256 signature validation, repository allowlisting, payload validation, delivery replay handling, error responses and sensitive logging. Identify vulnerabilities and missing tests.
+
+Record each actual response and the date, files reviewed, decisions, independent tests and observed result in this file after using the extension.

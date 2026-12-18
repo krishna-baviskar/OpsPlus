@@ -22,11 +22,15 @@
     "docker:test:up": "docker compose --profile test up -d --wait mongodb-test",
     "docker:down": "docker compose --profile test down",
     "format": "prettier --write .",
-    "env:init": "node scripts/init-env.mjs"
+    "env:init": "node scripts/init-env.mjs",
+    "seed:admin": "npm run seed:admin -w @opsplus/api",
+    "test:coverage": "npm run test:coverage -w @opsplus/api",
+    "seed:reviewer": "npm run seed:reviewer -w @opsplus/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^4.1.12",
     "concurrently": "^9.2.1",
     "eslint": "^10.17.0",
     "prettier": "^3.6.2",

@@ -1,0 +1,82 @@
+# API reference
+
+The local base URL is `http://127.0.0.1:4000/api`. Use `Content-Type: application/json` for request bodies. Authentication and incident routes are enabled by `JWT_SECRET`. All incident routes and `/auth/me` require `Authorization: Bearer <accessToken>`. Incidents are addressed by MongoDB `_id`. Search accepts the human-readable incident number.
+
+| Method and path                  | Behavior and success status                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| GET /health                      | Public liveness, 200                                                                  |
+| GET /ready                       | Public MongoDB readiness, 200 or 503                                                  |
+| POST /auth/login                 | Accept email and password, return 15-minute bearer token, 200                         |
+| GET /auth/me                     | Return current user and role, 200                                                     |
+| POST /incidents                  | Create a manual incident, 201                                                         |
+| GET /incidents                   | Return filtered page, 200                                                             |
+| GET /incidents/stats             | Return total and counts by status, source and priority, 200                           |
+| GET /incidents/:id               | Return incident details, 200                                                          |
+| GET /incidents/:id/activity      | Return chronological audit history to ADMIN, ENGINEER and REVIEWER, 200               |
+| PATCH /incidents/:id/assignment  | Set or clear ownership, 200                                                           |
+| POST /incidents/:id/notes        | Add an internal work note, 200                                                        |
+| POST /incidents/:id/transitions  | Apply an allowed lifecycle transition, 200                                            |
+| POST /incidents/:id/verification | Record evidence and apply the resulting transition, 200                               |
+| POST /webhooks/github            | Handle a signed GitHub event, 201 for new incident or 200 for replay or ignored event |
+
+## Create a manual incident
+
+ADMIN and ENGINEER can submit:
+
+```json
+{
+  "shortDescription": "Checkout fails",
+  "description": "Customers cannot complete a ticket booking.",
+  "category": "Application",
+  "serviceName": "Evenity",
+  "environment": "Production",
+  "impact": 1,
+  "urgency": 1
+}
+```
+
+Optional fields are `subcategory`, `tags`, `assignedTo` and `assignmentGroup`. The API owns the source, incident number, status, priority, actor, timestamps and timeline. Category and environment enums are defined in the [input schemas](../apps/api/src/modules/incidents/inputs.ts).
+
+## List incidents
+
+Parameters include `page` (1–1000), `pageSize` (1–100), `status`, `source`, `priority`, `assignedTo`, `search`, `sort` and `order`. Defaults are page 1, 20 items sorted by `createdAt` descending. Sort also supports `updatedAt` and `incidentNumber`. Search is a case-insensitive incident-number prefix after normalization or MongoDB text search on the title. List items omit long descriptions and verification text. The detail route includes them.
+
+Successful list responses wrap `items` and `pagination` (`page`, `pageSize`, `total`, `totalPages`) inside `data`.
+
+## Write requests
+
+Send the currently displayed `version` as `expectedVersion` for every write to an existing incident. A conflict requires a reload before resubmitting. Read the latest version from the response after each successful write.
+
+- Assignment accepts `assignedTo` and `assignmentGroup`. Send `null` to clear a field. Engineers can claim unassigned incidents or release their own assignments.
+- Notes accept `text`, up to 2,000 characters. ADMIN and ENGINEER can post.
+- Transitions accept `toStatus` and the applicable `reason`, `resolutionCode` or `resolutionNotes`.
+- Verification accepts `method` (`MANUAL_TEST`, `AUTOMATED_TEST` or `OTHER`), `testPerformed`, `expectedResult`, `actualResult`, `passed`, and optional `verificationNotes` and `evidenceReferences`. See [lifecycle rules](incident-lifecycle.md).
+
+```json
+{
+  "expectedVersion": 2,
+  "method": "MANUAL_TEST",
+  "testPerformed": "Completed a demo seat booking.",
+  "expectedResult": "A digital ticket is issued.",
+  "actualResult": "The ticket appeared in the booking account.",
+  "passed": true
+}
+```
+
+## Responses
+
+Phase 2 returns `{ success: true, data, requestId }` or `{ success: false, error: { code, message }, requestId }`. `X-Request-Id` also carries the correlation identifier. Existing health routes retain their Phase 1 response shapes.
+
+| Status | Example code or meaning                                          |
+| ------ | ---------------------------------------------------------------- |
+| 400    | INVALID_INPUT, INVALID_JSON or INVALID_WEBHOOK_JSON              |
+| 401    | UNAUTHENTICATED or INVALID_WEBHOOK_SIGNATURE                     |
+| 403    | FORBIDDEN, INDEPENDENT_REVIEW_REQUIRED or REPOSITORY_NOT_ALLOWED |
+| 404    | INCIDENT_NOT_FOUND or NOT_FOUND                                  |
+| 409    | VERSION_CONFLICT, INVALID_STATUS_TRANSITION or ACTIVITY_LIMIT    |
+| 413    | BODY_TOO_LARGE                                                   |
+| 415    | UNSUPPORTED_MEDIA_TYPE or UNSUPPORTED_ENCODING                   |
+| 422    | INVALID_ASSIGNEE, REASON_REQUIRED or RESOLUTION_REQUIRED         |
+| 429    | LOGIN_RATE_LIMIT                                                 |
+| 500    | INTERNAL_ERROR                                                   |
+| 503    | DATABASE_UNAVAILABLE or failed readiness                         |

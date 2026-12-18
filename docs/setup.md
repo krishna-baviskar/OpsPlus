@@ -35,3 +35,21 @@ Invoke-RestMethod http://localhost:5173/api/health
 ```
 
 Open http://localhost:5173. When entering credentials manually, use the example files as templates and URL-encode each MongoDB URI credential component. If a port is busy, inspect listeners with Get-NetTCPConnection and synchronize the applicable Compose mapping, API environment, Vite proxy and CORS origin. A startup database error usually means the development service is down, unhealthy, or configured with credentials different from the ones that initialized its volume.
+
+## Development accounts
+
+Run `npm.cmd run env:init` to generate a local JWT signing key if yours is missing. Restart the API after adding secrets. With development MongoDB running, create an administrator using an interactive masked password. The password must be at least 14 characters.
+
+```powershell
+$env:OPSPLUS_SEED_NAME = 'Development Administrator'
+$env:OPSPLUS_SEED_EMAIL = 'admin@example.test'
+$accountPassword = Read-Host 'Set a development password' -AsSecureString
+$env:OPSPLUS_SEED_PASSWORD = [System.Net.NetworkCredential]::new('', $accountPassword).Password
+try { npm.cmd run seed:admin }
+finally {
+  Remove-Item Env:OPSPLUS_SEED_PASSWORD, Env:OPSPLUS_SEED_EMAIL, Env:OPSPLUS_SEED_NAME
+  $accountPassword.Dispose()
+}
+```
+
+For a separate reviewer, repeat with an independent account and run `npm.cmd run seed:reviewer`. Both bootstrap commands preserve existing accounts and are restricted to local development configuration targeting `opsplus_dev`. Use the administrator to resolve and the reviewer to verify and close. See the [API reference](api-reference.md).

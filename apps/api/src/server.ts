@@ -4,6 +4,7 @@ import pino from 'pino'
 import { createApp } from './app.ts'
 import { readConfig } from './config/env.ts'
 import { databaseReady, openDatabase } from './database/mongoose.ts'
+import { phase2Routes } from './modules/phase2.ts'
 
 async function start() {
   const config = readConfig(process.env)
@@ -18,9 +19,7 @@ async function start() {
     logger.error({ errorName: error.name }, 'MongoDB connection error'),
   )
 
-  const server = createServer(
-    createApp({ config, logger, isReady: () => databaseReady(database) }),
-  )
+  const server = createServer()
   let stopping = false
   async function stop(signal: string) {
     if (stopping) return
@@ -47,6 +46,17 @@ async function start() {
   try {
     await database.asPromise()
     if (stopping) return
+    const modules = await phase2Routes(database, config)
+    if (stopping) return
+    server.on(
+      'request',
+      createApp({
+        config,
+        logger,
+        isReady: () => databaseReady(database),
+        modules,
+      }),
+    )
     const listening = once(server, 'listening')
     server.listen(config.PORT, config.HOST)
     await listening

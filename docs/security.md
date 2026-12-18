@@ -4,4 +4,12 @@ Zod validates API settings. Express uses Helmet, a single configured CORS origin
 
 Compose binds MongoDB ports to host loopback and uses distinct generated credentials. Local environment files and private key files are ignored. The Vite client receives only public configuration. Production will require a scoped database account, HTTPS and managed secrets.
 
-Future work includes authentication and authorization, secure sessions, GitHub HMAC verification over the raw payload, repository allowlisting, rate limiting, audit trails and idempotent webhook processing.
+## Phase 2 controls
+
+- User passwords are salted with fresh random bytes and hashed with scrypt using N=32768, r=8 and p=3. Unknown users take the same hash path as ordinary password failures. [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- Admin and reviewer bootstrap is explicit and limited to the development environment and database. Existing emails are preserved. Login applies a process-local per-IP quota of ten attempts per minute and caps tracked IPs. Proxies are untrusted by default.
+- JOSE verifies signed 15-minute JWTs and checks signature, algorithm, issuer, audience, expiration, subject and token version. Each protected request reloads the active user and role. Incrementing `tokenVersion` revokes existing tokens. Role checks and independent review rules run on the server.
+- The GitHub adapter verifies the raw-body HMAC using a timing-safe comparison, enforces request size and content type, and filters allowed repository IDs. The webhook response returns identifiers rather than incident content. [GitHub webhook signature guidance](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
+- Strict Zod schemas bound input sizes and whitelist fields and query parameters. Work notes stay in the restricted activity endpoint. Treat externally supplied text and evidence references as plain text when rendering the frontend.
+
+Production deployment needs HTTPS, scoped database credentials, managed secrets, distributed login throttling for multiple instances, and a session and account administration policy.

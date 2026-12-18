@@ -3,6 +3,8 @@ import mongoose from 'mongoose'
 export function openDatabase(uri: string) {
   return mongoose.createConnection(uri, {
     serverSelectionTimeoutMS: 4000,
+    connectTimeoutMS: 4000,
+    socketTimeoutMS: 4000,
     heartbeatFrequencyMS: 2000,
     bufferCommands: false,
   })

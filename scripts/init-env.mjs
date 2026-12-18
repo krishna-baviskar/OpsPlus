@@ -1,5 +1,10 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { parseEnv } from 'node:util'
 
 const root = new URL('../.env', import.meta.url)
@@ -19,6 +24,7 @@ MONGO_TEST_PORT=27019
     { flag: 'wx', mode: 0o600 },
   )
 }
+
 if (!existsSync(api)) {
   const env = parseEnv(readFileSync(root, 'utf8'))
   const {
@@ -41,4 +47,9 @@ if (!existsSync(api)) {
     example.replace(/^MONGODB_URI=.*$/m, () => `MONGODB_URI=${uri}`),
     { flag: 'wx', mode: 0o600 },
   )
+}
+
+const apiConfig = parseEnv(readFileSync(api, 'utf8'))
+if (apiConfig.JWT_SECRET === undefined) {
+  appendFileSync(api, '\nJWT_SECRET=' + randomBytes(32).toString('hex') + '\n')
 }

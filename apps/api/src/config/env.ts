@@ -1,32 +1,55 @@
 import { z } from 'zod'
 
-const schema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  HOST: z.string().min(1).default('127.0.0.1'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  LOG_LEVEL: z
-    .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
-    .default('info'),
-  CORS_ORIGIN: z
-    .url()
-    .refine((value) => {
-      const url = new URL(value)
-      return ['http:', 'https:'].includes(url.protocol) && url.origin === value
-    })
-    .default('http://localhost:5173'),
-  MONGODB_URI: z.string().refine((value) => {
-    try {
-      const uri = new URL(value)
-      return (
-        ['mongodb:', 'mongodb+srv:'].includes(uri.protocol) && !!uri.hostname
+const schema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    HOST: z.string().min(1).default('127.0.0.1'),
+    JWT_SECRET: z.string().min(32).max(512).optional(),
+    GITHUB_WEBHOOK_SECRET: z.string().min(32).max(512).optional(),
+    GITHUB_REPOSITORY_IDS: z
+      .string()
+      .regex(/^\d+(?:\s*,\s*\d+)*$/)
+      .transform((value) => [...new Set(value.split(',').map(Number))])
+      .pipe(
+        z
+          .array(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
+          .max(100),
       )
-    } catch {
-      return false
-    }
-  }),
-})
+      .default([]),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    LOG_LEVEL: z
+      .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
+      .default('info'),
+    CORS_ORIGIN: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value)
+        return (
+          ['http:', 'https:'].includes(url.protocol) && url.origin === value
+        )
+      })
+      .default('http://localhost:5173'),
+    MONGODB_URI: z.string().refine((value) => {
+      try {
+        const uri = new URL(value)
+        return (
+          ['mongodb:', 'mongodb+srv:'].includes(uri.protocol) && !!uri.hostname
+        )
+      } catch {
+        return false
+      }
+    }),
+  })
+  .refine(
+    (config) =>
+      Boolean(config.GITHUB_WEBHOOK_SECRET) ===
+      config.GITHUB_REPOSITORY_IDS.length > 0,
+    {
+      path: ['GITHUB_WEBHOOK_SECRET and GITHUB_REPOSITORY_IDS'],
+    },
+  )
 
 export type Config = z.infer<typeof schema>
 

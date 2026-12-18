@@ -1,10 +1,10 @@
 # OpsPlus
 
-**Detect. Track. Verify.**
+**Detect. Automate. Resolve. Verify.**
 
-Teams often track bugs in GitHub Issues and then have to coordinate investigation and fix verification manually. OpsPlus is intended to ingest authorized GitHub bug reports, track each incident through resolution, and preserve verification evidence.
+Teams often track bugs in GitHub Issues and then coordinate investigation and fix verification manually. OpsPlus brings manual incident reports and authorised GitHub issues into the same workflow and preserves the evidence used to close each incident.
 
-Phase 1 provides the application foundation. The status page displays live Express and MongoDB checks. GitHub integration, authentication, incidents, notifications and analytics are planned for later phases.
+Phase 2 provides the authenticated incident API, signed GitHub ingestion, server-calculated priority, assignment, private work notes, versioned lifecycle transitions, independent verification, searchable listing and MongoDB statistics. The React page still displays live Express and MongoDB checks. Phase 3 will build the incident workspace in React.
 
 ## Quick start
 
@@ -18,6 +18,10 @@ npm.cmd run dev
 ```
 
 Open http://localhost:5173. Express binds to http://127.0.0.1:4000. MongoDB development and test services use host loopback ports 27018 and 27019. The test service uses a dedicated Compose profile, credentials and volume. The environment script creates ignored local credentials and preserves existing files.
+
+Use the [development account bootstrap](docs/setup.md#development-accounts) before calling authenticated endpoints. Log in at `POST /api/auth/login` and send the returned bearer token when calling `POST /api/incidents`. To enable automated incident creation, configure the backend secret, repository IDs and Issues webhook as described in the [GitHub integration guide](docs/github-integration.md).
+
+MongoDB stores users, incidents, and the incident number counter. Each incident tracks its source, assignments, verification evidence, version and activity. The API only closes verified incidents. See the [API reference](docs/api-reference.md) and [lifecycle rules](docs/incident-lifecycle.md).
 
 | Endpoint        | Result                                                      |
 | --------------- | ----------------------------------------------------------- |
@@ -33,7 +37,10 @@ npm.cmd test
 npm.cmd run build
 npm.cmd run docker:test:up
 npm.cmd run test:integration
+npm.cmd run test:coverage
 npm.cmd run docker:down
 ```
 
-See [Windows setup](docs/setup.md), [architecture](docs/architecture.md), [database operations](docs/database.md), [development](docs/development.md), [testing](docs/testing.md), [security](docs/security.md) and the [Phase 1 execution report](docs/phase-01-report.md). The [CodeZero review](docs/code0-experience.md) is pending execution in VS Code.
+Phase 2 is single-tenant with a process-local login limiter and a bounded embedded audit timeline. GitHub delivery is synchronous. The local signed webhook demonstration and remaining assessment work are documented in the [Phase 2 execution report](docs/phase-02-report.md).
+
+See [Windows setup](docs/setup.md), [architecture](docs/architecture.md), [database operations](docs/database.md), [development](docs/development.md), [testing](docs/testing.md), [security](docs/security.md) and [CodeZero review prompts](docs/code0-experience.md).
