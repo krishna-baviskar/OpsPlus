@@ -37,3 +37,7 @@ See [worker and browser verification](phase-04-testing.md). Browser captures now
 ## Phase 5 hardening
 
 Run npm run test:release after starting the isolated Docker profile. Reserve the test engine for this command. It interrupts mongodb-test and exercises a synthetic restore. See [recovery prerequisites](operations/backup-restore.md).
+
+## Release candidate evidence
+
+The test:release script runs a fresh production UI build with temporary local API fixtures. Use npm run test:release -- --capture only when refreshing the reviewed release screenshots. Ordinary browser runs write to the ignored .npm-cache/browser directory. See the [demo guide](demonstration-guide.md) for prerequisites and test engine interruption.

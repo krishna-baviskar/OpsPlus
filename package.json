@@ -1,5 +1,6 @@
 {
   "name": "opsplus",
+  "version": "1.0.0-rc.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +11,8 @@
     "apps/web"
   ],
   "scripts": {
+    "demo": "node --env-file-if-exists=.env.demo.local scripts/demo.mjs",
+    "seed:demo": "node --env-file-if-exists=.env.demo.local scripts/demo.mjs --seed-only",
     "test:release": "npm run build -w @opsplus/web && node apps/web/e2e/workspace.mjs --outage --release",
     "dev:worker": "npm run dev:worker -w @opsplus/api",
     "worker:start": "npm run worker:start -w @opsplus/api",

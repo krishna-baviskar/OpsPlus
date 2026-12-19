@@ -96,11 +96,14 @@ function Alerts() {
   )
   return (
     <Link
+      className="inbox-link"
       aria-label={'Notifications ' + (unread.data?.count ?? '')}
       to="/reliability/notifications"
     >
       <Inbox aria-hidden="true" />
-      {unread.data?.count ?? ''}
+      {!!unread.data?.count && (
+        <b>{unread.data.count > 99 ? '99+' : unread.data.count}</b>
+      )}
     </Link>
   )
 }

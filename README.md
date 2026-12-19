@@ -2,21 +2,40 @@
 
 **Detect. Automate. Resolve. Verify.**
 
-Teams often track bugs in GitHub Issues and then coordinate investigation and fix verification manually. OpsPlus brings manual incident reports and authorised GitHub issues into the same workflow and preserves the evidence used to close each incident.
+When checkout returns a success code but the customer never receives a receipt, who owns the investigation? What proves the fix worked? OpsPlus brings the original report, service history, engineering notes and independent verification into one incident record.
 
-Phase 3 adds a React operations workspace with authenticated dashboards, My work, a searchable incident explorer, manual reporting, assignments, private notes, resolution, independent review and closure. GitHub imports and manual reports use the same lifecycle. Infrastructure status is available before sign-in.
+[Watch the 3:50 demo](docs/opsplus-demo.mp4) · [Run the viewer sandbox](docs/demonstration-guide.md) · [Release status](docs/phase-06-report.md)
 
-![Dashboard from an isolated browser run](docs/screenshots/phase-03/dashboard.png)
+![OpsPlus dashboard with synthetic incidents](docs/screenshots/phase-06/dashboard.png)
 
-See [sign-in](docs/screenshots/phase-03/login.png), [investigation](docs/screenshots/phase-03/investigation.png), [verification](docs/screenshots/phase-03/verification.png) and [mobile](docs/screenshots/phase-03/mobile.png).
+## From report to closure
 
-Follow the [operator guide](docs/ui-workflows.md) to investigate, resolve and verify an incident. Reloading requires reauthentication because the 15-minute token lives in memory. See the [Phase 3 report](docs/phase-03-report.md) for test results and limitations.
+Engineers can open a report manually. A signed GitHub issue labeled `bug` or a confirmed service outage can also create one. The workspace shows priorities, assignments, SLA deadlines, notifications and the activity timeline. Version checks preserve concurrent edits.
 
-## Quick start
+An engineer moves an incident from new to investigation, optionally places it on hold, then records a resolution. A separate reviewer supplies test evidence. A failed review returns the incident to investigation. A verified incident can be closed. A recovered endpoint alone leaves the human review outstanding.
 
-Phase 3 passed 21 API tests, 13 React tests, 28 MongoDB integration tests and the Chrome workflow. See [testing](docs/testing.md) for reproduction steps.
+[Report](docs/screenshots/phase-06/creation.png) · [Investigation](docs/screenshots/phase-06/investigation.png) · [Service history](docs/screenshots/phase-06/monitoring.png) · [Review](docs/screenshots/phase-06/review.png) · [Mobile](docs/screenshots/phase-06/mobile.png)
 
-Use a supported Node.js 26 LTS release, npm, Git and Docker Desktop in Linux-container mode. From the workspace root in PowerShell:
+## Architecture
+
+```mermaid
+flowchart LR
+  React --> Express
+  GitHub -->|Signed issue| Express
+  Express --> Incidents --> MongoDB
+  Express --> MongoDB
+  Worker -->|HTTPS| Services
+  Worker -->|Leases, incidents, SLA events and notifications| MongoDB
+```
+
+- `apps/web` contains the Vite, React, React Router, TanStack Query and Tailwind workspace.
+- `apps/api` contains the Express API, Mongoose models, Zod validation, Pino logging and separate Node worker.
+- `scripts` holds environment and demo bootstrapping. `compose.yaml` defines separate local MongoDB engines and volumes.
+- `docs` contains [system diagrams](docs/release-diagrams.md), [API contracts](docs/api-reference.md), [data storage](docs/database.md) and [operating guides](docs/operations/incident-runbook.md).
+
+## Run locally
+
+Install Git, Node 26 with npm and Docker Desktop using Linux containers. Run these commands from the repository root in PowerShell.
 
 ```powershell
 npm.cmd ci
@@ -25,18 +44,11 @@ npm.cmd run docker:up
 npm.cmd run dev
 ```
 
-Open http://localhost:5173. Express binds to http://127.0.0.1:4000. MongoDB development and test services use host loopback ports 27018 and 27019. The test service uses a dedicated Compose profile, credentials and volume. The environment script creates ignored local credentials and preserves existing files.
+The environment initializer preserves existing configuration. Follow [account bootstrap](docs/setup.md#development-accounts) for a development administrator and reviewer. Open [the workspace](http://localhost:5173/login). Express uses 127.0.0.1:4000 and MongoDB uses 127.0.0.1:27018. Sessions use in-memory 15-minute JWTs. Reloading requires sign-in.
 
-Use the [development account bootstrap](docs/setup.md#development-accounts) before calling authenticated endpoints. Log in at `POST /api/auth/login` and send the returned bearer token when calling `POST /api/incidents`. To enable automated incident creation, configure the backend secret, repository IDs and Issues webhook as described in the [GitHub integration guide](docs/github-integration.md).
+For monitoring, set MONITOR_URLS in apps/api/.env to the approved HTTPS endpoints, restart the API and run `npm.cmd run dev:worker` in a separate terminal. For issue ingestion configure GITHUB_REPOSITORY_IDS and GITHUB_WEBHOOK_SECRET and subscribe to Issues at /api/webhooks/github. Follow the [GitHub setup](docs/github-integration.md) and [monitoring policy](docs/monitoring-security.md). Server-side permissions, authenticated writes and independent review apply to every source. See [security controls](docs/security/api-security.md).
 
-MongoDB stores users, incidents, and the incident number counter. Each incident tracks its source, assignments, verification evidence, version and activity. The API only closes verified incidents. See the [API reference](docs/api-reference.md) and [lifecycle rules](docs/incident-lifecycle.md).
-
-| Endpoint        | Result                                                      |
-| --------------- | ----------------------------------------------------------- |
-| GET /api/health | HTTP 200 when Express is running                            |
-| GET /api/ready  | HTTP 200 with a successful MongoDB ping, HTTP 503 otherwise |
-
-React, Vite, Tailwind CSS, React Router and TanStack Query power the web workspace. Express, Mongoose, Zod and Pino power the API. npm workspaces share a lockfile and strict TypeScript tooling. GitHub Actions defines build and test checks.
+## Verify the release
 
 ```powershell
 npm.cmd run lint
@@ -46,18 +58,13 @@ npm.cmd run build
 npm.cmd run docker:test:up
 npm.cmd run test:integration
 npm.cmd run test:coverage
-npm.cmd run test:browser
-npm.cmd run docker:down
+npm.cmd run test:release
 ```
 
-Phase 2 is single-tenant with a process-local login limiter and a bounded embedded audit timeline. GitHub delivery is synchronous. The local signed webhook demonstration and remaining assessment work are documented in the [Phase 2 execution report](docs/phase-02-report.md).
+The release drill needs Google Chrome, Docker on PATH and free ports 4098 and 5198. It temporarily restarts the isolated test engine on port 27019. It demonstrates local signed webhook ingestion, simulated check failures, human closure, recurrence and a synthetic [backup and restore](docs/operations/backup-restore.md).
 
-See [Windows setup](docs/setup.md), [architecture](docs/architecture.md), [database operations](docs/database.md), [development](docs/development.md), [testing](docs/testing.md), [security](docs/security.md) and [CodeZero review prompts](docs/code0-experience.md).
+All 99 local tests passed. In the four-client release run, all 40 creates persisted and 12 competing transitions produced one accepted update and 11 expected conflicts. The filtered list p95 was 58.33 ms. See [local measurements and limits](docs/phase-06-report.md).
 
-## Phase 4 service monitoring
+## Candidate status
 
-Use [Monitoring](http://localhost:5173/reliability/services) to register approved HTTPS services and inspect outage history. Configure [approved destinations](docs/monitoring-security.md) in apps/api/.env before starting the API and run `npm run dev:worker` alongside the development servers. See the [Phase 4 report](docs/phase-04-report.md).
-
-## Phase 5 hardening
-
-See the [release decision](docs/phase-05-report.md), [local measurements](docs/performance/backend-benchmark.md) and [operations runbook](docs/operations/incident-runbook.md).
+Version 1.0.0-rc.1 is prepared for local evaluation. Hosted candidate CI, live integration evidence, independent review and [CodeZero activities](docs/code0-experience.md) remain pending. The system assumes a single organization and bounded history. Further work includes production identity provisioning, sustained-load measurement and live endpoint validation. See [release blockers](docs/release-blockers.md), [deployment proposal](docs/operations/release-deployment.md), [assessment mapping](docs/assessment-mapping.md) and [engineering questions](docs/interview-guide.md).

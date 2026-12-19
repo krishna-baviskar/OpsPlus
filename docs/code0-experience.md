@@ -37,3 +37,17 @@ BLOCKED. No connected CodeZero chat was available. The proposed review covers wo
 ## Phase 5 hardening
 
 PENDING. There was no connected CodeZero session for Phase 5. The assessment requires genuine review transcripts, findings, decisions and follow-up evidence.
+
+## Phase 6 assessment record
+
+Status remains pending. This session had no connected CodeZero chat. The applicant must supply three to five genuine activities. Keep dated responses and sanitized screenshots with the decisions, affected files and independent tests.
+
+| Proposed session | Review question | Verification to record |
+| --- | --- | --- |
+| Architecture | How do the API, worker and shared incident model interact? | Compare the response with phase2.ts and the worker entry point. |
+| Incident engine | How do simultaneous transitions preserve activity? | Repeat the twelve-write fixture and inspect version and event count. |
+| Monitoring | How do pending results survive restarts? | Run the expired-lease and concurrent drain tests. |
+| Debugging | How should the team reproduce a stale draft? | Show the Chrome conflict, retained draft and deliberate resubmission. |
+| Release | Which release gates have evidence on the candidate revision? | Match CI SHA, review records and approved live smoke results. |
+
+These are proposed tasks. Codex performed the local implementation and verification described in the phase reports.

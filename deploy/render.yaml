@@ -1,0 +1,60 @@
+# Review costs and set secrets in Render before applying this proposal.
+services:
+  - type: web
+    name: opsplus-web
+    runtime: static
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --include=dev && npm run build -w @opsplus/web
+    staticPublishPath: apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: '26.5.0'
+      - key: VITE_API_BASE
+        sync: false
+  - type: web
+    name: opsplus-api
+    runtime: node
+    plan: starter
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --include=dev && npm run build -w @opsplus/api
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /api/ready
+    envVars:
+      - key: NODE_VERSION
+        value: '26.5.0'
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: '0.0.0.0'
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: MONITOR_URLS
+        sync: false
+  - type: worker
+    name: opsplus-worker
+    runtime: node
+    plan: starter
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --include=dev && npm run build -w @opsplus/api
+    startCommand: node apps/api/dist/workers/monitoring.worker.js
+    envVars:
+      - key: NODE_VERSION
+        value: '26.5.0'
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: MONITOR_URLS
+        sync: false

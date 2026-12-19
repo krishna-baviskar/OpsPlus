@@ -10,7 +10,11 @@ import mongoose from 'mongoose'
 import { isolatedUri } from '../../api/tests/fixtures/isolated-uri.ts'
 import { hashPassword } from '../../api/src/modules/auth/password.ts'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const dest = root + 'docs/screenshots/phase-05/'
+const dest =
+  root +
+  (process.argv.includes('--capture')
+    ? 'docs/screenshots/phase-06/'
+    : '.npm-cache/browser/')
 mkdirSync(dest, { recursive: true })
 const uri = new URL(isolatedUri())
 const database = 'opsplus_test_ui_' + randomUUID().replaceAll('-', '')
@@ -92,7 +96,35 @@ try {
   }
   browser = await chromium.launch({ channel: 'chrome', headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
-  page.setDefaultTimeout(9000)
+  page.setDefaultTimeout(15000)
+  const capture = process.argv.includes('--capture')
+  let chapter = ''
+  if (capture) {
+    const session = await page.context().newCDPSession(page)
+    const { writeFileSync } = await import('node:fs')
+    let sequence = 0
+    session.on('Page.screencastFrame', ({ sessionId, data }) => {
+      session.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+      if (chapter)
+        writeFileSync(
+          root +
+            '.npm-cache/frames/' +
+            chapter +
+            '-' +
+            String(sequence++).padStart(6, '0') +
+            '.jpg',
+          Buffer.from(data, 'base64'),
+        )
+    })
+    mkdirSync(root + '.npm-cache/frames', { recursive: true })
+    await session.send('Page.startScreencast', {
+      format: 'jpeg',
+      quality: 90,
+      everyNthFrame: 2,
+      maxWidth: 1440,
+      maxHeight: 960,
+    })
+  }
   page.on('pageerror', (e) => {
     errors.push(e.message)
     console.log(e.message)
@@ -134,6 +166,7 @@ try {
       })
   }
   const logout = async () => {
+    chapter = ''
     await click('Sign out')
     await field('Email address').waitFor()
   }
@@ -175,6 +208,7 @@ try {
   await login('admin')
   await page.getByText('No incidents to show').first().waitFor()
   await shot('empty')
+  chapter = 'report'
   await link('Create incident')
   await field('Short description').fill(
     'Checkout requests time out after payment',
@@ -185,6 +219,7 @@ try {
   await field('Affected service').fill('Checkout API')
   await page.locator('[name=impact]').selectOption('1')
   await shot('creation')
+  chapter = 'assign'
   await click('Create incident')
   await click('Start investigation')
   await click('Save changes')
@@ -202,6 +237,7 @@ try {
     .first()
     .waitFor()
   await shot('investigation')
+  chapter = ''
   const other = await browser.newPage()
   await other.goto(page.url())
   await other.getByLabel('Email address').fill('admin@example.test')
@@ -240,6 +276,7 @@ try {
   }
   await resolve()
   await shot('detail')
+  chapter = 'import'
   const body = JSON.stringify({
     action: 'opened',
     repository: { id: 123, full_name: 'example/platform' },
@@ -268,6 +305,7 @@ try {
   await link('GitHub integration')
   await page.getByText('Deploy job fails on a clean runner').waitFor()
   await shot('github')
+  chapter = ''
   await link('OPS-000002')
   await page.getByText('Issue #77').waitFor()
   await click('Start investigation')
@@ -309,12 +347,14 @@ try {
   await link('Verification centre')
   await page.getByText('Checkout requests time out after payment').waitFor()
   await shot('verification')
+  chapter = 'reject'
   await link('OPS-000001')
   await click('Review resolution')
   await field('Test performed').fill('Retried the original checkout.')
   await field('Expected result').fill('A receipt appears.')
   await field('Actual result').fill('No receipt appeared on retry.')
   await field('Failed').check()
+  await shot('rejected')
   await click('Save changes')
   await page.locator('.actions .badge.IN_PROGRESS').waitFor()
   await logout()
@@ -421,6 +461,7 @@ try {
   await page.getByRole('option').first().waitFor()
   await page.keyboard.press('Enter')
   await page.locator('.actions .badge.CLOSED').waitFor()
+  await shot('mobile-closed')
   await page
     .getByRole('heading', { name: 'Checkout requests time out after payment' })
     .waitFor()
@@ -438,11 +479,13 @@ try {
   await logout()
   await login('admin')
   await link('Monitoring')
+  chapter = 'register'
   await click('Register service')
   await field('Service name').fill('Checkout API')
   await field('Approved HTTPS endpoint').fill('https://ops.example.com/health')
   await click('Save')
   await link('Checkout API')
+  chapter = ''
   const { engine } = await import('../../api/src/modules/monitoring/engine.ts')
   const { incidentModels } =
     await import('../../api/src/modules/incidents/model.ts')
@@ -504,6 +547,7 @@ try {
   await shot('recovery')
   await link('All incidents')
   await link('OPS-000003')
+  chapter = 'resolve'
   await click('Start investigation')
   await click('Save changes')
   await resolve()
@@ -512,6 +556,7 @@ try {
   await link('Verification centre')
   await link('OPS-000003')
   await click('Review resolution')
+  chapter = 'verify'
   await field('Test performed').fill('Repeated checkout after recovery')
   await field('Expected result').fill('Checkout returns a confirmation')
   await field('Actual result').fill('Confirmation received')
@@ -520,6 +565,8 @@ try {
   await click('Close incident')
   await click('Save changes')
   await page.locator('.actions .badge.CLOSED').waitFor()
+  await shot('closed')
+  chapter = ''
   for (let i = 0; i < 3; i++) await sample(false)
   assert.equal(
     await jobs.incidents.countDocuments({

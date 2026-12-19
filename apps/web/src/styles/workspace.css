@@ -358,6 +358,26 @@ nav button {
   flex-wrap: nowrap;
   background: #0c1320;
 }
+.inbox-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  gap: 4px;
+  border-radius: 10px;
+}
+.inbox-link:hover,
+.inbox-link:focus-visible {
+  background: #1a2e4c;
+}
+.inbox-link b {
+  font-size: 12px;
+  padding: 2px 5px;
+  border-radius: 10px;
+  color: white;
+  background: #3654bc;
+}
 .bar button:not(.lookup) {
   background: none;
   border: 0;

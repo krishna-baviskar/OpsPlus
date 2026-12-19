@@ -1,0 +1,16 @@
+# Proposed hosted configuration
+
+The [Render Blueprint](../../deploy/render.yaml) is a proposal for a static site, Express web service and persistent worker. Obtain approval for publication, hosted resources, costs and external traffic first. The implemented release runs locally.
+
+## Provider and cost
+
+A Render account with repository access and an Atlas project are required. Two Starter processes at the listed USD 7 per month each imply about USD 14 per month before any plan, database, bandwidth, storage or tax charges. Confirm the quote before provisioning. Render's free web instances sleep after 15 idle minutes. Atlas M0 includes 512 MB and lacks managed backup. Use a backed-up tier for durable production data. See [Render pricing](https://render.com/pricing), [free service limits](https://render.com/docs/free), [Blueprint fields](https://render.com/docs/blueprint-spec) and [Atlas pricing](https://www.mongodb.com/pricing).
+
+## Configuration sequence
+
+1. Select the approved revision. Use an isolated Atlas database named opsplus_release, restrict network access to provider egress addresses and grant separate application identities scoped database permissions including index initialization. Use TLS and secret storage. Keep demo data separate.
+2. Configure both services with NODE_ENV=production, LOG_LEVEL=info, an independent generated JWT_SECRET for each process, MONGODB_URI for the same database, CORS_ORIGIN equal to the exact HTTPS frontend origin and MONITOR_URLS equal to the same approved endpoint list. An empty list disables all destinations. The worker shares the environment schema and has no browser login function. One worker checks one service at a time. The web service uses Render's PORT.
+3. Use VITE_API_BASE equal to the full HTTPS API base ending in /api. Rebuild after changes. The SPA rewrite handles direct navigation. Serve assets and the API over HTTPS. Restrict administrative account provisioning to an approved operator. The local seed commands refuse production. A production account provisioning procedure and real credentials are pending.
+4. Start the API, verify /api/health and /api/ready, and check database indexes. Start the worker and verify a recent authenticated heartbeat. Test direct /incidents, /verification and /reliability/services navigation, login, expiry, manual creation, version conflicts and independent closure.
+5. On the API only, configure GITHUB_WEBHOOK_SECRET and GITHUB_REPOSITORY_IDS together. Follow the [webhook guide](../github-integration.md). Test a labeled issue on an approved repository, redeliver it, record the delivery ID and confirm a single incident. For monitoring use a separate owner-controlled health endpoint that can be switched between success and failure. Confirm three failures, one incident, two successes, independent verification and a new outage after closure.
+6. The static site, sign-in and API become reachable on public HTTPS endpoints. GitHub sends issue content to the API. The worker sends unauthenticated GET requests to approved hosts. Restrict diagnostic access, validate retention, protect logs and verify a rollback copy. On failure pause the worker, restore the prior application revision and verify schema compatibility before resuming. See [backup and restore](backup-restore.md) and [troubleshooting](incident-runbook.md).
