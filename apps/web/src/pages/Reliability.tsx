@@ -34,9 +34,20 @@ function Feed<T>({
   children: (data: T) => ReactNode
 }) {
   const query = useData<T>(path, true, 15000)
-  if (query.error)
+  if (query.error && !query.data)
     return <Alert error={query.error} retry={() => query.refetch()} />
-  return query.data ? <>{children(query.data)}</> : <Loading />
+  if (!query.data) return <Loading />
+  return (
+    <>
+      {query.error && (
+        <Alert
+          error={new Error('Refresh failed. Showing the last saved results.')}
+          retry={() => query.refetch()}
+        />
+      )}
+      {children(query.data)}
+    </>
+  )
 }
 function useAction() {
   const session = useSession(),

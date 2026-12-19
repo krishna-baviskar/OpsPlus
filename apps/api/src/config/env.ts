@@ -51,6 +51,42 @@ const schema = z
     },
   )
 
+  .superRefine((config, ctx) => {
+    if (config.NODE_ENV !== 'production') return
+    function reject(field: string) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [field],
+        message: 'Production configuration required',
+      })
+    }
+    if (
+      !config.JWT_SECRET ||
+      new Set(config.JWT_SECRET).size < 12 ||
+      /example|changeme|placeholder/i.test(config.JWT_SECRET)
+    )
+      reject('JWT_SECRET')
+    if (
+      config.GITHUB_WEBHOOK_SECRET &&
+      (config.GITHUB_WEBHOOK_SECRET === config.JWT_SECRET ||
+        new Set(config.GITHUB_WEBHOOK_SECRET).size < 12)
+    )
+      reject('GITHUB_WEBHOOK_SECRET')
+    if (!config.CORS_ORIGIN.startsWith('https://')) reject('CORS_ORIGIN')
+    if (config.LOG_LEVEL === 'trace' || config.LOG_LEVEL === 'debug')
+      reject('LOG_LEVEL')
+    if (URL.canParse(config.MONGODB_URI)) {
+      const uri = new URL(config.MONGODB_URI)
+      if (
+        !uri.pathname.slice(1) ||
+        /_(dev|test)$/i.test(uri.pathname) ||
+        uri.searchParams.get('tls') === 'false' ||
+        (uri.protocol === 'mongodb:' && uri.searchParams.get('tls') !== 'true')
+      )
+        reject('MONGODB_URI')
+    }
+  })
+
 export type Config = z.infer<typeof schema>
 
 export function readConfig(env: NodeJS.ProcessEnv): Config {

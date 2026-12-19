@@ -5,8 +5,11 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '26'
@@ -19,5 +22,6 @@ jobs:
       - run: npm run env:init
       - run: npm run docker:test:up
       - run: npm run test:integration
+      - run: npm run test:browser -- --outage
       - if: always() && hashFiles('.env') != ''
         run: npm run docker:down

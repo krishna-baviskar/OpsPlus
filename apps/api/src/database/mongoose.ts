@@ -7,6 +7,10 @@ export function openDatabase(uri: string) {
     socketTimeoutMS: 4000,
     heartbeatFrequencyMS: 2000,
     bufferCommands: false,
+    maxPoolSize: 20,
+    maxConnecting: 2,
+    waitQueueTimeoutMS: 4000,
+    maxIdleTimeMS: 60000,
   })
 }
 

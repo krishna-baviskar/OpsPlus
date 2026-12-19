@@ -9,10 +9,12 @@ import { engine } from '../modules/monitoring/engine.ts'
 
 const worker = randomUUID()
 const log = pino().child({ worker })
+const shutdown = new AbortController()
 let stopping = false
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, () => {
     stopping = true
+    shutdown.abort()
   })
 async function main() {
   const connection = openDatabase(readConfig(process.env).MONGODB_URI)
@@ -28,7 +30,9 @@ async function main() {
     const jobs = engine(connection, models, userModel(connection))
     await jobs.init()
     log.info('Worker started')
+    let failures = 0
     while (!stopping) {
+      const started = performance.now()
       try {
         await jobs.heartbeat.updateOne(
           { worker },
@@ -36,13 +40,28 @@ async function main() {
           { upsert: true },
         )
         await jobs.drain()
-        if (await jobs.check()) log.info('Check committed')
+        if (!stopping && (await jobs.check()))
+          log.info(
+            { durationMs: Math.round(performance.now() - started) },
+            'Check committed',
+          )
         await jobs.drain()
-        await jobs.reconcile()
+        if (!stopping) await jobs.reconcile()
+        if (failures) log.info({ failures }, 'Worker recovered')
+        failures = 0
       } catch {
-        log.warn('Worker cycle interrupted, retrying')
+        failures++
+        log.warn({ failures }, 'Worker cycle interrupted, retrying')
       }
-      await delay(2000)
+      const interval = failures
+        ? Math.min(30000, 1000 * 2 ** Math.min(failures, 5)) +
+          Math.floor(Math.random() * 500)
+        : 2000
+      try {
+        await delay(interval, undefined, { signal: shutdown.signal })
+      } catch (error) {
+        if (!stopping) throw error
+      }
     }
   } finally {
     await connection.destroy()

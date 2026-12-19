@@ -13,3 +13,7 @@ Thumbs.db
 .idea/
 *.pem
 *.key
+*.archive
+*.bson
+backups/
+docs/screenshots/phase-05/

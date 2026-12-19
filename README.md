@@ -57,3 +57,7 @@ See [Windows setup](docs/setup.md), [architecture](docs/architecture.md), [datab
 ## Phase 4 service monitoring
 
 Use [Monitoring](http://localhost:5173/reliability/services) to register approved HTTPS services and inspect outage history. Configure [approved destinations](docs/monitoring-security.md) in apps/api/.env before starting the API and run `npm run dev:worker` alongside the development servers. See the [Phase 4 report](docs/phase-04-report.md).
+
+## Phase 5 hardening
+
+See the [release decision](docs/phase-05-report.md), [local measurements](docs/performance/backend-benchmark.md) and [operations runbook](docs/operations/incident-runbook.md).

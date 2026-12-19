@@ -33,3 +33,7 @@ The local run passed 21 API, 13 React and 28 MongoDB tests. The Chrome workflow 
 ## Phase 4 service monitoring
 
 See [worker and browser verification](phase-04-testing.md). Browser captures now go to docs/screenshots/phase-04.
+
+## Phase 5 hardening
+
+Run npm run test:release after starting the isolated Docker profile. Reserve the test engine for this command. It interrupts mongodb-test and exercises a synthetic restore. See [recovery prerequisites](operations/backup-restore.md).

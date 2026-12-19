@@ -30,6 +30,28 @@ describe('environment', () => {
 })
 
 describe('HTTP foundation', () => {
+  it('correlates errors without caching or logging request data', async () => {
+    const messages: string[] = []
+    const app = createApp({
+      config: { NODE_ENV: 'test', CORS_ORIGIN: 'https://ops.example.org' },
+      logger: pino(
+        { level: 'info' },
+        {
+          write(line: string) {
+            messages.push(line)
+          },
+        },
+      ),
+      isReady: () => true,
+    })
+    const response = await request(app)
+      .post('/api/missing?private=hidden-query')
+      .send({ description: 'hidden-body' })
+      .expect(404)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(messages.join('')).toContain(response.headers['x-request-id'])
+    expect(messages.join('')).not.toMatch(/hidden-query|hidden-body/)
+  })
   it('reports liveness independently of the database', async () => {
     const result = await request(build()).get('/api/health').expect(200)
     expect(result.body).toEqual({

@@ -19,7 +19,12 @@ async function start() {
     logger.error({ errorName: error.name }, 'MongoDB connection error'),
   )
 
-  const server = createServer()
+  const server = createServer({
+    headersTimeout: 10000,
+    requestTimeout: 20000,
+    keepAliveTimeout: 5000,
+    connectionsCheckingInterval: 5000,
+  })
   let stopping = false
   async function stop(signal: string) {
     if (stopping) return

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core'
-import { createServer } from 'vite'
+import { createServer, preview } from 'vite'
 import { randomBytes, randomUUID, createHmac } from 'node:crypto'
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -10,7 +10,7 @@ import mongoose from 'mongoose'
 import { isolatedUri } from '../../api/tests/fixtures/isolated-uri.ts'
 import { hashPassword } from '../../api/src/modules/auth/password.ts'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const dest = root + 'docs/screenshots/phase-04/'
+const dest = root + 'docs/screenshots/phase-05/'
 mkdirSync(dest, { recursive: true })
 const uri = new URL(isolatedUri())
 const database = 'opsplus_test_ui_' + randomUUID().replaceAll('-', '')
@@ -73,11 +73,23 @@ try {
     })),
   )
   process.env.API_PROXY_TARGET = 'http://127.0.0.1:4098'
-  vite = await createServer({
-    root: root + 'apps/web',
-    server: { port: 5198, open: false },
-  })
-  await vite.listen()
+  if (process.argv.includes('--release')) {
+    vite = await preview({
+      root: root + 'apps/web',
+      preview: {
+        host: 'localhost',
+        port: 5198,
+        strictPort: true,
+        proxy: { '/api': { target: process.env.API_PROXY_TARGET } },
+      },
+    })
+  } else {
+    vite = await createServer({
+      root: root + 'apps/web',
+      server: { port: 5198, open: false },
+    })
+    await vite.listen()
+  }
   browser = await chromium.launch({ channel: 'chrome', headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
   page.setDefaultTimeout(9000)
@@ -125,6 +137,38 @@ try {
     await click('Sign out')
     await field('Email address').waitFor()
   }
+  await page.addInitScript(() => {
+    window.metrics = { lcp: 0, cls: 0, longestInteraction: 0 }
+    let start = 0,
+      previous = 0,
+      score = 0
+    for (const type of ['largest-contentful-paint', 'layout-shift', 'event']) {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (type === 'largest-contentful-paint')
+            window.metrics.lcp = entry.startTime
+          if (type === 'layout-shift' && !entry.hadRecentInput) {
+            if (
+              !score ||
+              entry.startTime - previous >= 1000 ||
+              entry.startTime - start >= 5000
+            ) {
+              start = entry.startTime
+              score = 0
+            }
+            previous = entry.startTime
+            score += entry.value
+            window.metrics.cls = Math.max(window.metrics.cls, score)
+          }
+          if (type === 'event' && entry.interactionId)
+            window.metrics.longestInteraction = Math.max(
+              window.metrics.longestInteraction,
+              entry.duration,
+            )
+        }
+      }).observe({ type, buffered: true, durationThreshold: 16 })
+    }
+  })
   await page.goto(web)
   await page.getByText('Welcome back').waitFor()
   await shot('login')
@@ -492,6 +536,19 @@ try {
     1,
   )
   assert.deepEqual(errors, [])
+  console.log('Local Chrome metrics', await page.evaluate(() => window.metrics))
+  if (process.argv.includes('--release')) {
+    const { benchmark, verifyRestore } = await import('./release.mjs')
+    await benchmark({
+      db,
+      api,
+      password,
+      body,
+      signature:
+        'sha256=' + createHmac('sha256', secret).update(body).digest('hex'),
+    })
+    await verifyRestore(db)
+  }
   console.log('Browser journey passed')
 } finally {
   if (stopped) compose('up', '-d', '--wait', 'mongodb-test')

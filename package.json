@@ -10,6 +10,7 @@
     "apps/web"
   ],
   "scripts": {
+    "test:release": "npm run build -w @opsplus/web && node apps/web/e2e/workspace.mjs --outage --release",
     "dev:worker": "npm run dev:worker -w @opsplus/api",
     "worker:start": "npm run worker:start -w @opsplus/api",
     "dev": "concurrently --kill-others \"npm run dev:api\" \"npm run dev:web\"",

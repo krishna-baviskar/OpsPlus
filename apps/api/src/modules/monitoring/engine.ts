@@ -78,6 +78,7 @@ export function engine(
       history.createIndex({ at: 1 }, { expireAfterSeconds: 2592000 }),
       notices.createIndex({ user: 1, key: 1 }, { unique: true }),
       notices.createIndex({ user: 1, read: 1, at: -1 }),
+      notices.createIndex({ user: 1, at: -1 }),
       heartbeat.createIndex({ at: 1 }, { expireAfterSeconds: 300 }),
     ])
   }
@@ -186,6 +187,13 @@ export function engine(
             error.code === 11000
           ))
             throw error
+          // Only acknowledge duplicate work if its incident actually exists.
+          if (
+            !(await incidents.exists({
+              $or: [{ signalId: sample.id }, active],
+            }))
+          )
+            throw error
         }
       } else if (
         existing &&
@@ -224,7 +232,9 @@ export function engine(
       .find(cursor ? { _id: { $gt: cursor } } : {})
       .sort({ _id: 1 })
       .limit(50)
-      .select('+activity +notifiedVersion')
+      .select(
+        'version status priority createdAt firstResponseAt resolvedAt incidentNumber assignedTo reportedBy activity.eventId activity.action activity.timestamp notifiedVersion',
+      )
     const admins = await users
       .find({ isActive: true, role: 'ADMIN' })
       .select('_id')

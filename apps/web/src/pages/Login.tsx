@@ -21,9 +21,10 @@ function Terrain() {
       const w = node.clientWidth,
         h = node.clientHeight
       if (!w || !h) return
-      node.width = w * 2
-      node.height = h * 2
-      c.scale(2, 2)
+      const scale = Math.min(2, window.devicePixelRatio || 1)
+      node.width = Math.round(w * scale)
+      node.height = Math.round(h * scale)
+      c.scale(scale, scale)
       const point = (x: number, z: number) =>
         [
           w * x,

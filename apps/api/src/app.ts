@@ -24,11 +24,16 @@ export function createApp({ config, logger, isReady, modules }: Dependencies) {
     const requestId = randomUUID()
     const started = performance.now()
     response.setHeader('X-Request-Id', requestId)
+    response.setHeader('Cache-Control', 'no-store')
     response.on('finish', () => {
       logger.info(
         {
           requestId,
           method: request.method,
+          route:
+            typeof request.route?.path === 'string'
+              ? request.route.path
+              : 'unmatched',
           statusCode: response.statusCode,
           durationMs: Math.round(performance.now() - started),
         },
@@ -39,7 +44,7 @@ export function createApp({ config, logger, isReady, modules }: Dependencies) {
   })
   app.use(cors({ origin: config.CORS_ORIGIN }))
   if (modules?.github) app.use('/api/webhooks/github', modules.github)
-  app.use(express.json({ limit: '32kb' }))
+  app.use(express.json({ limit: '32kb', inflate: false }))
   app.use('/api', healthRoutes(isReady, config.NODE_ENV))
   if (modules?.auth) app.use('/api/auth', modules.auth)
   if (modules?.monitoring) app.use('/api', modules.monitoring)
@@ -102,6 +107,16 @@ export function createApp({ config, logger, isReady, modules }: Dependencies) {
                     code: 'INTERNAL_ERROR',
                     message: 'An unexpected error occurred.',
                   }
+    if (details.status === 429) response.setHeader('Retry-After', '60')
+    if (
+      details.status === 401 ||
+      details.status === 403 ||
+      details.status === 429
+    )
+      logger.warn(
+        { requestId: response.getHeader('X-Request-Id'), code: details.code },
+        'Access denied',
+      )
     if (details.status >= 500) {
       logger.error(
         {

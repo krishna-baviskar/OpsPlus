@@ -100,3 +100,7 @@ All paths use the /api prefix and bearer authentication. Monitoring writes requi
 | POST       | /notifications/read-all                                                                           |
 
 PATCH supports the timing, thresholds, expected codes, criticality and owner group. An immediate check queues work. Repeated manual requests within 30 seconds return 409. The service list and active SLA list return up to 100 records. History returns up to 50 recent checks plus aggregates for 1, 7 or 30 days.
+
+## Phase 5 hardening
+
+API responses carry X-Request-Id and Cache-Control no-store. Ordinary JSON requests accept uncompressed bodies up to 32 KiB. Rate-limited sign-in returns 429 and Retry-After. A conflicting monitored incident reopening returns 409 ACTIVE_OUTAGE. See the [release validation](phase-05-report.md).

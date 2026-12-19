@@ -164,6 +164,7 @@ export function monitoringRoutes(
                   { manualAt: { $lt: new Date(Date.now() - 30000) } },
                 ],
                 lease: { $exists: false },
+                pending: { $exists: false },
               }
             : {}),
         },

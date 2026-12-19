@@ -26,7 +26,7 @@ export function event(
   return {
     eventId: randomUUID(),
     action,
-    actorType: ['github','automation'].includes(actorId) ? 'SYSTEM' : 'USER',
+    actorType: ['github', 'automation'].includes(actorId) ? 'SYSTEM' : 'USER',
     actorId,
     timestamp: new Date(),
     ...fields,
@@ -63,16 +63,31 @@ export function repository({ incidents, counters }: IncidentModels) {
     fields: Record<string, unknown>,
     entry: Activity,
   ) {
-    const updated = await incidents.findOneAndUpdate(
-      {
-        _id: record._id,
-        version: record.version,
-        status: record.status,
-        'activity.199': { $exists: false },
-      },
-      { $set: fields, $inc: { version: 1 }, $push: { activity: entry } },
-      { returnDocument: 'after', runValidators: true },
-    )
+    const updated = await incidents
+      .findOneAndUpdate(
+        {
+          _id: record._id,
+          version: record.version,
+          status: record.status,
+          'activity.199': { $exists: false },
+        },
+        { $set: fields, $inc: { version: 1 }, $push: { activity: entry } },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 11000 &&
+          record.monitorId
+        )
+          throw new ApiError(
+            409,
+            'ACTIVE_OUTAGE',
+            'This service already has an active incident.',
+          )
+        throw error
+      })
     if (!updated) {
       const current = await get(record.id)
       if (current.version !== record.version)

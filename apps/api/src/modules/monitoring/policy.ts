@@ -7,6 +7,7 @@ import { priority } from '../incidents/policy.ts'
 export function approved(value: string, list = process.env.MONITOR_URLS ?? '') {
   if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/[a-zA-Z0-9/_-]*$/.test(value))
     return false
+  if (!URL.canParse(value)) return false
   const url = new URL(value)
   return (
     url.href === value &&
@@ -80,6 +81,8 @@ export async function probe(s: Settings) {
         {
           hostname: addresses[0],
           servername: hostname,
+          rejectUnauthorized: true,
+          minVersion: 'TLSv1.2',
           headers: { Host: hostname },
           path: pathname,
           agent: false,

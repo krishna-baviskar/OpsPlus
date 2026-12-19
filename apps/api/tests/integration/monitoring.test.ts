@@ -106,6 +106,44 @@ it('fences stale claims, recovers pending work and deduplicates outages and SLA 
         'activity.action': 'SERVICE_RECOVERED',
       }),
     ).toBe(1)
+    const template = await jobs.services.findOne({}, { projection: { _id: 0 } })
+    if (!template) throw new Error('Missing service fixture')
+    await jobs.services.updateMany({}, { $set: { enabled: false } })
+    await jobs.services.insertMany(
+      Array.from({ length: 12 }, (_, index) => ({
+        ...template,
+        endpointUrl: 'https://ops.example.com/' + index,
+        next: new Date(0),
+        failureThreshold: 3,
+      })),
+    )
+    let running = 0,
+      peak = 0
+    const started = performance.now()
+    async function processQueue() {
+      const restarted = engine(db, models, users)
+      while (
+        await restarted.check(async () => {
+          running++
+          peak = Math.max(peak, running)
+          await new Promise((resolve) => setTimeout(resolve, 30))
+          running--
+          return fail()
+        })
+      )
+        await restarted.drain()
+    }
+    await Promise.all([processQueue(), processQueue()])
+    expect(peak).toBe(2)
+    expect(
+      await jobs.services.countDocuments({ health: 'DEGRADED', failures: 1 }),
+    ).toBe(12)
+    expect(await jobs.history.countDocuments()).toBe(15)
+    console.log('Worker benchmark', {
+      checks: 12,
+      peak,
+      ms: Math.round(performance.now() - started),
+    })
   } finally {
     if (db.name === database && db.db)
       for (const collection of await db.db.collections())
