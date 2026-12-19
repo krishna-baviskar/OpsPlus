@@ -378,7 +378,8 @@ nav button {
   color: white;
   background: #3654bc;
 }
-.bar button:not(.lookup) {
+.bar button:not(.lookup),
+.overview .scheme button {
   background: none;
   border: 0;
   padding: 8px;

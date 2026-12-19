@@ -101,3 +101,45 @@ it('restricts investigation, review and closure by role and resolution owner', (
     ),
   ).not.toHaveProperty('Start investigation')
 })
+
+it('keeps workspace appearance and theme controls when navigating away from the dashboard', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      Response.json({
+        success: true,
+        data: url.endsWith('login')
+          ? { accessToken: 'fixture', expiresIn: 900 }
+          : url.endsWith('/auth/me')
+            ? user
+            : url.endsWith('/stats')
+              ? { total: 0, byStatus: {}, byPriority: {}, bySource: {} }
+              : url.includes('/incidents?')
+                ? {
+                    items: [],
+                    pagination: { page: 1, total: 0, totalPages: 0 },
+                  }
+                : [],
+      }),
+    ),
+  )
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() })
+  mount('/dashboard')
+  fireEvent.submit((await screen.findByLabelText('Password')).closest('form')!)
+  await screen.findByText('Recent incidents', {}, { timeout: 4000 })
+  fireEvent.click(screen.getByLabelText('Dark mode'))
+  fireEvent.click(screen.getByTitle('My profile'))
+  expect(
+    (await screen.findByText(user.email)).closest('.workspace'),
+  ).toHaveClass('overview', 'night')
+  expect(screen.getByLabelText('Dark mode')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  fireEvent.click(screen.getByLabelText('Light mode'))
+  expect(screen.getByText(user.email).closest('.workspace')).not.toHaveClass(
+    'night',
+  )
+  expect(localStorage.setItem).toHaveBeenCalledWith('opsplus-theme', 'light')
+})

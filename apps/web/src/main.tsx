@@ -6,6 +6,7 @@ import { App } from './App'
 import '@fontsource-variable/inter'
 import './styles/theme.css'
 import './styles/workspace.css'
+import './styles/glass.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Application root is missing')

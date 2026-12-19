@@ -1,6 +1,9 @@
+import { ThemeToggle } from '../components/ui/ThemeToggle'
+import { useTheme } from '../services/theme'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import {
+  Bell,
   LayoutDashboard,
   Inbox,
   PanelsTopLeft,
@@ -100,7 +103,7 @@ function Alerts() {
       aria-label={'Notifications ' + (unread.data?.count ?? '')}
       to="/reliability/notifications"
     >
-      <Inbox aria-hidden="true" />
+      <Bell aria-hidden="true" />
       {!!unread.data?.count && (
         <b>{unread.data.count > 99 ? '99+' : unread.data.count}</b>
       )}
@@ -113,6 +116,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [drawer, open] = useState(false),
     [search, show] = useState(false)
   const { pathname } = useLocation()
+  const { theme, dark, changeTheme } = useTheme()
   const menu = useRef<HTMLDetailsElement>(null)
   const links = [
     ['Overview', 'Dashboard', '/dashboard', LayoutDashboard],
@@ -198,7 +202,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     </nav>
   )
   return (
-    <div className={'workspace ' + (compact ? 'compact' : '')}>
+    <div className={'workspace ' + (compact ? 'compact ' : '') + theme}>
       <a href="#main" className="skip">
         Skip to content
       </a>
@@ -230,6 +234,8 @@ export default function Shell({ children }: { children: ReactNode }) {
           >
             <Menu />
           </button>
+
+          <ThemeToggle dark={dark} changeTheme={changeTheme} />
           <Alerts />
           <div className="crumb">
             <Link to="/dashboard">Workspace</Link> / {title}

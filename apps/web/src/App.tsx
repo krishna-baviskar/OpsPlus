@@ -1,3 +1,4 @@
+import { useTheme } from './services/theme'
 import {
   Component,
   lazy,
@@ -15,6 +16,7 @@ import { Foundation } from './pages/Foundation'
 import Login from './pages/Login'
 import Shell from './pages/Shell'
 const Reliability = lazy(() => import('./pages/Reliability'))
+const Landing = lazy(() => import('./landing/Landing'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Explorer = lazy(() => import('./pages/Explorer'))
 const Create = lazy(() => import('./pages/Create'))
@@ -41,6 +43,17 @@ function Denied() {
       <h1>Access denied</h1>
       <Link to="/dashboard">Return to dashboard</Link>
     </>
+  )
+}
+function PublicStatus() {
+  const { theme } = useTheme()
+  return (
+    <div className={theme + ' public-status'}>
+      <Link className="back" to="/login">
+        Sign in
+      </Link>
+      <Foundation />
+    </div>
   )
 }
 export function App() {
@@ -85,7 +98,7 @@ export function App() {
     <Boundary>
       <Suspense fallback={<Loading />}>
         <Routes>
-          <Route path="/" element={<Navigate replace to={home} />} />
+          <Route path="/" element={<Landing signedIn={!!auth} />} />
           <Route
             path="/login"
             element={
@@ -101,19 +114,7 @@ export function App() {
               )
             }
           />
-          {!auth && (
-            <Route
-              path="/system/status"
-              element={
-                <>
-                  <Link className="back" to="/login">
-                    Sign in
-                  </Link>
-                  <Foundation />
-                </>
-              }
-            />
-          )}
+          {!auth && <Route path="/system/status" element={<PublicStatus />} />}
           {auth ? (
             <Route
               path="/*"
@@ -178,12 +179,12 @@ export function App() {
                         />
                       </Routes>
                     </Suspense>
+                    {toast && (
+                      <button className="toast" onClick={() => notify('')}>
+                        <span role="status">{toast}</span> ×
+                      </button>
+                    )}
                   </Shell>
-                  {toast && (
-                    <button className="toast" onClick={() => notify('')}>
-                      <span role="status">{toast}</span> ×
-                    </button>
-                  )}
                 </Context.Provider>
               }
             />

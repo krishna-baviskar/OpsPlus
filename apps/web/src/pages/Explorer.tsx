@@ -22,6 +22,15 @@ export function Table({
 }) {
   const people = usePeople()
   const navigate = useNavigate()
+  const columns = [
+    'Incident',
+    'Short description',
+    'Status',
+    'Priority',
+    'Source',
+    ...(full ? ['Service', 'Assigned to', 'Category', 'Updated'] : []),
+    queue ? 'Resolved' : 'Created',
+  ]
   if (!items.length) return <div className="empty">No incidents to show</div>
   return (
     <div
@@ -30,20 +39,10 @@ export function Table({
       role="region"
       aria-label="Incident records"
     >
-      <table>
+      <table className={full ? 'records extended' : 'records'}>
         <thead>
           <tr>
-            {[
-              'Incident',
-              'Short description',
-              'Status',
-              'Priority',
-              'Source',
-              ...(full
-                ? ['Service', 'Assigned to', 'Category', 'Updated']
-                : []),
-              queue ? 'Resolved' : 'Created',
-            ].map((title) => (
+            {columns.map((title) => (
               <th key={title}>{title}</th>
             ))}
           </tr>
@@ -57,28 +56,30 @@ export function Table({
                   navigate('/incidents/' + i._id)
               }}
             >
-              <td>
+              <td data-label={columns[0]}>
                 <Link to={'/incidents/' + i._id}>{i.incidentNumber}</Link>
               </td>
-              <td className="summary">{i.shortDescription}</td>
-              <td>
+              <td data-label={columns[1]} className="summary">
+                {i.shortDescription}
+              </td>
+              <td data-label={columns[2]}>
                 <Badge value={i.status} />
               </td>
-              <td>
+              <td data-label={columns[3]}>
                 <Badge value={i.priority} />
               </td>
-              <td>{pretty(i.source)}</td>
+              <td data-label={columns[4]}>{pretty(i.source)}</td>
               {full && (
                 <>
-                  <td>{i.serviceName}</td>
-                  <td>{people.name(i.assignedTo)}</td>
-                  <td>{i.category}</td>
-                  <td>
+                  <td data-label={columns[5]}>{i.serviceName}</td>
+                  <td data-label={columns[6]}>{people.name(i.assignedTo)}</td>
+                  <td data-label={columns[7]}>{i.category}</td>
+                  <td data-label={columns[8]}>
                     <Time date={i.updatedAt} />
                   </td>
                 </>
               )}
-              <td>
+              <td data-label={columns[columns.length - 1]}>
                 <Time date={queue ? i.resolvedAt : i.createdAt} />
               </td>
             </tr>

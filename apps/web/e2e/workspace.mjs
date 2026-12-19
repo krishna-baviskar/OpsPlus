@@ -202,7 +202,7 @@ try {
       }).observe({ type, buffered: true, durationThreshold: 16 })
     }
   })
-  await page.goto(web)
+  await page.goto(web + '/login')
   await page.getByText('Welcome back').waitFor()
   await shot('login')
   await login('admin')
@@ -457,7 +457,9 @@ try {
   await click('Open navigation')
   await page.keyboard.press('Escape')
   await click('Search incidents')
-  await page.getByRole('combobox').fill('OPS-000001')
+  await page
+    .getByRole('combobox', { name: 'Incident search' })
+    .fill('OPS-000001')
   await page.getByRole('option').first().waitFor()
   await page.keyboard.press('Enter')
   await page.locator('.actions .badge.CLOSED').waitFor()

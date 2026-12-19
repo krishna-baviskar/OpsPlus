@@ -1,3 +1,5 @@
+import { ThemeToggle } from '../components/ui/ThemeToggle'
+import { useTheme } from '../services/theme'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -88,11 +90,13 @@ export default function Login({
   expired: boolean
   signedIn: (auth: { user: User; token: string; expires: number }) => void
 }) {
+  const { theme, dark, changeTheme } = useTheme()
   const [visible, toggle] = useState(false),
     [busy, setBusy] = useState(false),
     [error, fail] = useState<Error>()
   return (
-    <main className="login">
+    <main className={'login ' + theme}>
+      <ThemeToggle dark={dark} changeTheme={changeTheme} />
       <section className="scene">
         <Brand />
         <div>
