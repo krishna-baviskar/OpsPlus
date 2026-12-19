@@ -1,12 +1,14 @@
 # OpsPlus 1.0.0-rc.1 release report
 
-**Assessment readiness — BLOCKED.** The local walkthrough and evidence are available. The required genuine CodeZero activities, publication of the candidate and independent applicant explanation are pending.
+**Assessment readiness — BLOCKED.** The public candidate and walkthrough are available. Genuine CodeZero activities and independent applicant explanation are pending.
 
 **Production readiness — BLOCKED.** Independent security and dependency reviews, authorized hosting, approved monitoring and external delivery validation remain outstanding. See the [eight release gates](release-blockers.md).
 
 ## Baseline and Git
 
-The [baseline](phase-06-baseline.md) was the clean Phase 5 branch at 1b4a03f. Local candidate a196241ad624e67821b40ae7c0ca56c05651157e on feature/phase-06-final-release left a clean tree. The following report commit can be identified with `git log -1 -- docs/phase-06-report.md`. Versioning is local, with no release tag. GitHub's public API confirmed [main](https://github.com/krishna-baviskar/OpsPlus) at 27d3e0c and [successful hosted CI](https://github.com/krishna-baviskar/OpsPlus/actions/runs/50404987418) for that Phase 4 SHA. Candidate publication and CI require approval.
+The [baseline](phase-06-baseline.md) was 1b4a03f. Candidate a196241 and its report bd419e2 were published on feature/phase-06-final-release. [GitHub Actions](https://github.com/krishna-baviskar/OpsPlus/actions/runs/50477654329) passed on bd419e232c23f775c8b89a4a3b2a57433198aaf5. After the [dependency correction](security/dependency-audit.md), [the hosted workflow](https://github.com/krishna-baviskar/OpsPlus/actions/runs/50477827041) passed for 410824e2d2703c1754d0c9733571c85f8638f8c8, including a clean install, lint, typing, tests, builds, Docker integration and Chrome with database interruption. The release remains untagged.
+
+Public checks verified 32 URLs and compared the delivered video, screenshot, README and assessment documents with the release tree. The private draft and credentials are ignored. The follow-up evidence commit is identifiable with `git log -1 -- docs/phase-06-report.md`.
 
 ## Evidence and acceptance
 
@@ -19,10 +21,14 @@ The [baseline](phase-06-baseline.md) was the clean Phase 5 branch at 1b4a03f. Lo
 | SLA and notifications | Deadline and breach tests, inbox link and read-all flow passed.                                                                                                                 | Sustained delivery and scale                               |
 | Security              | Existing authorization, signature, destination policy and configuration regressions passed. Staged text excluded configured secrets. The demo refused the development database. | Independent assessment and dependency advisory disposition |
 | Workspace             | Chrome keyboard, reduced motion, responsive layouts and mobile monitoring passed. Viewer deep link succeeded. Five viewer axe checks returned zero violations.                  | Cross-browser, screen-reader and field testing             |
-| Assessment            | Private viewer launcher, 25 screenshots, captioned video, diagrams and draft email prepared.                                                                                    | Genuine CodeZero sessions and final public links           |
+| Assessment            | Private viewer launcher, 25 screenshots, captioned video, diagrams and draft email prepared.                                                                                    | Genuine CodeZero sessions                                  |
 | Deployment            | Proposed Render configuration and Atlas operator guide prepared.                                                                                                                | Account, budget, public exposure and deployment approvals  |
 
-## Verification
+## Closure rerun
+
+At 410824e all 99 tests passed again. API line coverage was 84.64%. The local release drill passed with 244 requests, 11 expected conflicts, zero unexpected errors and seven restored collections. List p95 was 22.55 ms. The release runner recorded 732 ms LCP, 0.0822 layout shift and a 112 ms longest interaction. These are local samples. External webhook delivery, live service checks and hosted application deployment remain pending.
+
+## Original candidate verification
 
 Windows, Intel Core i5-12450HX, Node 26.5.0, npm 11.17.0 and Docker Engine 29.10.2. Baseline and final suites both passed 99 of 99 tests with zero failures or skips. Final API unit tests took 4.11 s for 57 tests, React 10.08 s for 13 and integration 12.30 s for 29. The API coverage rerun passed 86 tests and measured 82.82% statements and 84.64% lines in configured scope. Lint, type checks, production builds and offline lockfile dry run passed.
 

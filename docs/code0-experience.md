@@ -42,12 +42,22 @@ PENDING. There was no connected CodeZero session for Phase 5. The assessment req
 
 Status remains pending. This session had no connected CodeZero chat. The applicant must supply three to five genuine activities. Keep dated responses and sanitized screenshots with the decisions, affected files and independent tests.
 
-| Proposed session | Review question | Verification to record |
-| --- | --- | --- |
-| Architecture | How do the API, worker and shared incident model interact? | Compare the response with phase2.ts and the worker entry point. |
-| Incident engine | How do simultaneous transitions preserve activity? | Repeat the twelve-write fixture and inspect version and event count. |
-| Monitoring | How do pending results survive restarts? | Run the expired-lease and concurrent drain tests. |
-| Debugging | How should the team reproduce a stale draft? | Show the Chrome conflict, retained draft and deliberate resubmission. |
-| Release | Which release gates have evidence on the candidate revision? | Match CI SHA, review records and approved live smoke results. |
+| Proposed session | Review question                                              | Verification to record                                                |
+| ---------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Architecture     | How do the API, worker and shared incident model interact?   | Compare the response with phase2.ts and the worker entry point.       |
+| Incident engine  | How do simultaneous transitions preserve activity?           | Repeat the twelve-write fixture and inspect version and event count.  |
+| Monitoring       | How do pending results survive restarts?                     | Run the expired-lease and concurrent drain tests.                     |
+| Debugging        | How should the team reproduce a stale draft?                 | Show the Chrome conflict, retained draft and deliberate resubmission. |
+| Release          | Which release gates have evidence on the candidate revision? | Match CI SHA, review records and approved live smoke results.         |
 
 These are proposed tasks. Codex performed the local implementation and verification described in the phase reports.
+
+## Release closure activity worksheet
+
+The installed Frigga Code0 2.3.5 extension contributes the VS Code command **CodeZero: Chat**. Open the repository in VS Code and run that command from the Command Palette. Submit each prompt separately. The following are prepared prompts and local reference checks. Actual CodeZero responses and decisions are pending.
+
+1. “Trace a manual report from Create.tsx through Express to MongoDB. Cite the files and explain where priority and numbering are decided.” Compare the answer with modules/incidents/service.ts, policy.ts and repository.ts. The release fixture persisted 40 unique reports.
+2. “Explain how OpsPlus handles two simultaneous incident transitions with the same expectedVersion. Recommend a regression check and its expected outcome.” Compare the answer with the conditional write in repository.ts and the release fixture's one update and eleven conflicts.
+3. “Trace worker restart recovery from a pending monitoring sample. Explain how duplicate incidents are prevented and suggest a verification step.” Compare the answer with modules/monitoring/engine.ts and tests/integration/monitoring.test.ts.
+
+For each activity retain the date, submitted prompt, sanitized original response, accepted or rejected advice, rationale, applicable diff and independent test outcome. Completion count is 0 of the required 3–5.
