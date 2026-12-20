@@ -2,7 +2,8 @@ import { organisationRoutes } from './organisations.ts'
 import { mailer, type Message } from './auth/mail.ts'
 import { accountRoutes } from './auth/accounts.ts'
 import { tenantAuth, initTenancy } from './tenancy.ts'
-import { routeEvent } from './github/sync.ts'
+import { waitUntil } from '@vercel/functions'
+import { routeEvent, syncBatch } from './github/sync.ts'
 import { issueRoutes } from './github/issues.ts'
 import { githubApp, initGithub, repositoryRoutes } from './github/app.ts'
 import { initProjects, projectRoutes } from './projects.ts'
@@ -66,7 +67,19 @@ export async function phase2Routes(
     )
     workspace.router.use(
       '/projects/:slug',
-      repositoryRoutes(database, config),
+      repositoryRoutes(database, config, (target) => {
+        if (process.env.VERCEL !== '1' || !config.GITHUB_APP_ID) return
+        waitUntil(
+          syncBatch(database, config, service, target).catch(() => {
+            console.error(
+              JSON.stringify({
+                event: 'github.sync.failure',
+                stage: 'queue-processing',
+              }),
+            )
+          }),
+        )
+      }),
       issueRoutes(database, service),
     )
   }

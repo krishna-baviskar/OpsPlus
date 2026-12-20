@@ -360,7 +360,13 @@ export function githubApp(
   })
   return router
 }
-export function repositoryRoutes(c: Connection, cfg: Config) {
+export function repositoryRoutes(
+  c: Connection,
+  cfg: Config,
+  schedule: (
+    target: Pick<Repository, 'id' | 'projectId' | 'generation'>,
+  ) => void,
+) {
   const router = Router({ mergeParams: true }),
     db = c.db!,
     connections = repos(c)
@@ -408,15 +414,13 @@ export function repositoryRoutes(c: Connection, cfg: Config) {
     )
       throw new ApiError(409, 'INSTALLATION', 'Installation reserved.')
     try {
-      await db
-        .collection('githubOwners')
-        .updateOne(
-          { installation: choice.installation, organisationId },
-          {
-            $setOnInsert: { installation: choice.installation, organisationId },
-          },
-          { upsert: true },
-        )
+      await db.collection('githubOwners').updateOne(
+        { installation: choice.installation, organisationId },
+        {
+          $setOnInsert: { installation: choice.installation, organisationId },
+        },
+        { upsert: true },
+      )
     } catch (e) {
       if (e instanceof Error && 'code' in e && e.code === 11000)
         throw new ApiError(
@@ -454,19 +458,33 @@ export function repositoryRoutes(c: Connection, cfg: Config) {
         )
       throw e
     }
+    schedule(doc)
     send(res, { id, name, status: doc.status }, 202)
   })
   router.post('/repositories/:id/:action', async (req, res) => {
     permit(res.locals.actor, 'ADMIN')
     const id = parse(z.coerce.number().int().positive(), req.params.id)
     const action = parse(
-      z.enum(['sync', 'disconnect', 'refresh']),
+      z.enum(['sync', 'disconnect', 'refresh', 'resume']),
       req.params.action,
     )
     const filter = { id, projectId: String(res.locals.project.slug) }
     const r = await connections.findOne(filter)
     if (!r) throw missing()
     const match = { ...filter, generation: r.generation }
+    // Resume without resetting the checkpoint, lease, pagination or retry delay.
+    if (
+      action === 'resume' ||
+      (action === 'sync' &&
+        ['Queued', 'Synchronizing', 'Partial'].includes(r.status))
+    ) {
+      if (
+        ['Queued', 'Synchronizing', 'Partial', 'Completed'].includes(r.status)
+      )
+        schedule(match)
+      send(res, { ok: true }, 202)
+      return
+    }
     if (action === 'disconnect')
       await connections.updateOne(match, {
         $set: { status: 'Disconnected', generation: nonce() },
@@ -483,7 +501,7 @@ export function repositoryRoutes(c: Connection, cfg: Config) {
       await connections.updateOne(match, { $set: { name: info.name } })
     } else {
       const result = await connections.updateOne(
-        { ...match, status: { $in: ['Completed', 'Failed', 'Partial'] } },
+        { ...match, status: { $in: ['Completed', 'Failed'] } },
         {
           $set: {
             status: 'Queued',
@@ -502,6 +520,7 @@ export function repositoryRoutes(c: Connection, cfg: Config) {
           'BUSY',
           'Already queued or reconnection required.',
         )
+      schedule(match)
     }
     send(res, { ok: true })
   })

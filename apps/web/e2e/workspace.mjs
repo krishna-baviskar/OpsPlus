@@ -30,6 +30,7 @@ const db = mongoose.createConnection(uri.href)
 const api = 'http://127.0.0.1:4098/api'
 const web = 'http://localhost:5198'
 const projectTest = process.argv.includes('--projects')
+const serverlessSync = projectTest && process.argv.includes('--serverless-sync')
 const fixture = projectTest
   ? ['--import', './apps/web/e2e/fixture-github.mjs']
   : []
@@ -38,6 +39,7 @@ const options = {
   env: {
     ...process.env,
     NODE_ENV: 'test',
+    ...(serverlessSync && { VERCEL: '1' }),
     MONITOR_URLS: 'https://ops.example.com/health',
     PORT: '4098',
     LOG_LEVEL: 'silent',
@@ -235,11 +237,12 @@ try {
   await login('admin')
   await page.getByText('No incidents to show').first().waitFor()
   if (projectTest) {
-    testWorker = spawn(
-      process.execPath,
-      [...fixture, 'apps/api/src/workers/monitoring.worker.ts'],
-      options,
-    )
+    if (!serverlessSync)
+      testWorker = spawn(
+        process.execPath,
+        [...fixture, 'apps/api/src/workers/monitoring.worker.ts'],
+        options,
+      )
     const { journey } = await import('./projects.mjs')
     await journey({
       page,

@@ -179,6 +179,29 @@ export function projectRoutes(
                 id: 1,
                 name: 1,
                 status: 1,
+                ...(process.env.VERCEL === '1' && {
+                  resumeDue: {
+                    $or: [
+                      {
+                        $and: [
+                          {
+                            $in: [
+                              '$status',
+                              ['Queued', 'Partial', 'Completed'],
+                            ],
+                          },
+                          { $lte: ['$next', '$$NOW'] },
+                        ],
+                      },
+                      {
+                        $and: [
+                          { $eq: ['$status', 'Synchronizing'] },
+                          { $lte: ['$until', '$$NOW'] },
+                        ],
+                      },
+                    ],
+                  },
+                }),
                 last: 1,
                 count: 1,
                 error: 1,

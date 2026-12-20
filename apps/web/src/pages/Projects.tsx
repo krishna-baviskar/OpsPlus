@@ -32,6 +32,7 @@ export type Repo = {
   status: string
   last?: string
   count?: number
+  resumeDue?: boolean
   error?: string
 }
 export type Project = {
@@ -66,6 +67,8 @@ const attention = (p: Project) =>
   p.critical ||
   p.breaches ||
   p.repos.some((r) => r.status === 'Failed' || r.status === 'Reconnect')
+const syncing = (r: Repo) =>
+  ['Queued', 'Synchronizing', 'Partial'].includes(r.status)
 const connected = (p: Project) =>
   p.repos.filter((r) => !['Disconnected', 'Reconnect'].includes(r.status))
     .length
@@ -216,6 +219,21 @@ export default function Projects() {
     [filter, select] = useState('Active'),
     [order, sort] = useState('Name'),
     [grid, toggle] = useState(true)
+  const current = q.data?.find(
+    (project) => !project.archived && project.slug === session.project,
+  )
+  useEffect(() => {
+    if (!section || !current || current.role !== 'ADMIN' || q.error) return
+    const due = current.repos.find((r) => r.resumeDue)
+    if (!due) return
+    void request(
+      '/projects/' + current.slug + '/repositories/' + due.id + '/resume',
+      session,
+      {},
+    ).catch(() => {
+      // A later project refresh retries due imports. Manual sync surfaces request errors.
+    })
+  }, [current, session, section, q.dataUpdatedAt, q.error])
   if (q.error && !q.data) return <Alert error={q.error} retry={q.refetch} />
   if (!q.data) return <Loading shape="cards" label="projects" />
   const rows = q.data.filter((p) => !p.archived)
@@ -265,7 +283,7 @@ export default function Projects() {
           <IssueList p={p} />
         ) : (
           <>
-            <Repositories p={p} />
+            <Repositories key={p.slug} p={p} />
             {admin && <Wizard p={p} people={people.data || []} />}
           </>
         )}
@@ -797,6 +815,7 @@ export function Access({
   grant,
   approved,
   allow,
+  connectedNames = [],
 }: {
   slug: string
   urls: string
@@ -804,6 +823,7 @@ export function Access({
   ticket: string
   grant: (v: string) => void
   approved: string[]
+  connectedNames?: string[]
   allow: (v: string[]) => void
 }) {
   const s = useSession()
@@ -903,6 +923,8 @@ export function Access({
       </p>
       {approved.map((n) => {
         const url = 'https://github.com/' + n
+        if (validUrls(url, connectedNames))
+          return <p key={n}>{n} (connected)</p>
         return (
           <label key={n}>
             <input
@@ -934,6 +956,13 @@ function Repositories({ p }: { p: Project }) {
     [error, set] = useState(location.state?.message || ''),
     [disconnect, ask] = useState<Repo>(),
     [busy, wait] = useState(false)
+  const connectedNames = p.repos
+    .filter((r) => !['Disconnected', 'Reconnect'].includes(r.status))
+    .map((r) => r.name)
+  const pending = lines(urls)
+    .filter((url) => !validUrls(url, connectedNames))
+    .join('\n')
+  const [adding, setAdding] = useState(Boolean(location.state?.urls))
   const prefix = '/projects/' + p.slug
   const history = useData<
     { at: string; name: string; status: string; count: number }[]
@@ -957,8 +986,11 @@ function Repositories({ p }: { p: Project }) {
       if (r)
         await request(prefix + '/repositories/' + r.id + '/' + action, s, {})
       else {
-        await connect(s, p.slug, urls, ticket, showOperation)
+        await connect(s, p.slug, pending, ticket, showOperation)
         change('')
+        grant('')
+        allow([])
+        setAdding(false)
       }
     } catch (e) {
       set((e as Error).message)
@@ -974,13 +1006,16 @@ function Repositories({ p }: { p: Project }) {
       <h2>
         <Github /> GitHub integration
       </h2>
+      {connectedNames.length > 0 && (
+        <Link to={projectUrl(p, 'projects/issues')}>
+          View GitHub issues ({p.issues})
+        </Link>
+      )}
       {busy && <Signal>{operation}</Signal>}
       {p.repos.map((r) => (
         <article key={r.id}>
           <h2>{r.name}</h2>
-          {['Queued', 'Synchronizing', 'Partial'].includes(r.status) && (
-            <progress aria-label={'Synchronizing ' + r.name} />
-          )}
+          {syncing(r) && <progress aria-label={'Synchronizing ' + r.name} />}
           <p role="status">
             {r.status} · {r.count || 0} processed ·{' '}
             {r.last
@@ -990,13 +1025,27 @@ function Repositories({ p }: { p: Project }) {
           </p>
           {s.user.role === 'ADMIN' &&
             (['Disconnected', 'Reconnect'].includes(r.status) ? (
-              <button onClick={() => change('https://github.com/' + r.name)}>
+              <button
+                onClick={() => {
+                  setAdding(true)
+                  change('https://github.com/' + r.name)
+                }}
+              >
                 Reconnect repository
               </button>
             ) : (
               <div className="project-row">
-                <button disabled={busy} onClick={() => run(r, 'sync')}>
-                  Sync now
+                <button
+                  disabled={
+                    busy || (r.status === 'Synchronizing' && !r.resumeDue)
+                  }
+                  onClick={() => run(r, 'sync')}
+                >
+                  {syncing(r)
+                    ? r.status === 'Synchronizing' && !r.resumeDue
+                      ? 'Syncing...'
+                      : 'Resume sync'
+                    : 'Sync now'}
                 </button>
                 <button disabled={busy} onClick={() => run(r, 'refresh')}>
                   Refresh metadata
@@ -1032,19 +1081,25 @@ function Repositories({ p }: { p: Project }) {
           </p>
         ))}
       </details>
-      {s.user.role === 'ADMIN' && (
+      {s.user.role === 'ADMIN' && connectedNames.length > 0 && (
+        <button disabled={busy} onClick={() => setAdding(!adding)}>
+          {adding ? 'Hide repository picker' : 'Add another repository'}
+        </button>
+      )}
+      {s.user.role === 'ADMIN' && (!connectedNames.length || adding) && (
         <>
           <label>
             Add repositories, one GitHub URL per line
             <textarea value={urls} onChange={(e) => change(e.target.value)} />
           </label>
           <Access
+            connectedNames={connectedNames}
             {...{ slug: p.slug, urls, change, ticket, grant, approved, allow }}
           />
           <button
             className="primary"
             disabled={
-              busy || !ticket || !urls.trim() || !validUrls(urls, approved)
+              busy || !ticket || !pending || !validUrls(pending, approved)
             }
             onClick={() => run()}
           >
@@ -1094,7 +1149,7 @@ function IssueList({
         ...(activity ? { activity: 'true' } : {}),
       }),
     true,
-    15000,
+    p.repos.some(syncing) ? 4000 : 15000,
   )
   function update(key: string, v: string) {
     const next = { ...filters }
@@ -1183,15 +1238,23 @@ function IssueList({
         </select>
         <button onClick={() => q.refetch()}>Refresh</button>
       </div>
+      {p.repos.filter(syncing).map((r) => (
+        <p role="status" key={r.id}>
+          {r.name} · {r.status} · {r.count ?? 0} processed. {r.error} Issues
+          appear here automatically.
+        </p>
+      ))}
       {q.error ? (
         <Alert error={q.error} retry={q.refetch} />
       ) : !q.data ? (
         <Loading shape="table" label="GitHub issues" />
       ) : !q.data.items.length ? (
-        <p role="status">
-          No matching issues. Check repository access and synchronization in
-          settings.
-        </p>
+        !p.repos.some(syncing) && (
+          <p role="status">
+            No matching issues. Check repository access and synchronization in
+            settings.
+          </p>
+        )
       ) : (
         <div className="scroll-issues">
           <table>

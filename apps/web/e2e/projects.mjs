@@ -74,7 +74,16 @@ export async function journey({
         .first()
         .waitFor({ timeout: 35000 })
       if (name === 'ULTRON') {
-        await link('GitHub Issues')
+        await page
+          .getByRole('button', { name: 'Add another repository' })
+          .waitFor()
+        assert.equal(
+          await page
+            .getByRole('button', { name: 'Add repositories', exact: true })
+            .count(),
+          0,
+        )
+        await page.getByRole('link', { name: /View GitHub issues/ }).click()
         await page
           .getByText(/Search results missing/)
           .first()

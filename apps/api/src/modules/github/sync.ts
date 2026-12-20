@@ -14,17 +14,36 @@ import {
 } from './app.ts'
 import { ingest } from './issues.ts'
 
+// Bound each serverless invocation. A later request or worker can resume the saved page.
+export async function syncBatch(
+  c: Connection,
+  cfg: Config,
+  service: IncidentService,
+  target: Pick<Repository, 'id' | 'projectId' | 'generation'>,
+) {
+  const deadline = Date.now() + 45000
+  for (let page = 0; page < 3 && Date.now() < deadline; page++) {
+    if (!(await syncPage(c, cfg, service, target))) break
+  }
+}
+
 // Each repository owns one durable job slot. Commit one page per lease.
 export async function syncPage(
   c: Connection,
   cfg: Config,
   service: IncidentService,
+  target?: Pick<Repository, 'id' | 'projectId' | 'generation'>,
 ) {
   const table = repos(c),
     now = new Date(),
     lease = randomUUID()
   const r = await table.findOneAndUpdate(
     {
+      ...(target && {
+        id: target.id,
+        projectId: target.projectId,
+        generation: target.generation,
+      }),
       $or: [
         {
           status: { $in: ['Queued', 'Completed', 'Partial'] },

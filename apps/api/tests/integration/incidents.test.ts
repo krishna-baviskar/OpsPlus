@@ -1104,9 +1104,48 @@ it('imports paginated issues, excludes pull requests and recovers an expired lea
     }),
   )
   try {
+    expect(
+      await syncPage(connection, config, service, {
+        id: 910,
+        projectId: 'unrelated',
+        generation: (await table.findOne({ id: 910 }))!.generation,
+      }),
+    ).toBe(false)
     await syncPage(connection, config, service)
     expect((await table.findOne({ id: 910 }))?.page).toBe(2)
-    await syncPage(connection, config, service)
+    vi.stubEnv('VERCEL', '1')
+    try {
+      const headers = { Authorization: bearer('admin') }
+      const projects = await api.get('/api/projects').set(headers).expect(200)
+      expect(projects.body.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            slug: 'evenity',
+            repos: expect.arrayContaining([
+              expect.objectContaining({ id: 910, resumeDue: true }),
+            ]),
+          }),
+        ]),
+      )
+      const path = '/api/projects/evenity/repositories/910/'
+      await api
+        .post(path + 'resume')
+        .set({ Authorization: bearer('engineer') })
+        .send({})
+        .expect(404)
+      await api
+        .post(path + 'sync')
+        .set(headers)
+        .send({})
+        .expect(202)
+      await vi.waitFor(
+        async () =>
+          expect((await table.findOne({ id: 910 }))?.status).toBe('Completed'),
+        { timeout: 5000 },
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
     expect(await table.findOne({ id: 910 })).toMatchObject({
       status: 'Completed',
       count: 2,
