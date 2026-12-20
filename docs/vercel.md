@@ -8,7 +8,7 @@ Import the repository root as one [Vercel Services project](https://vercel.com/d
 
 ## Configuration
 
-Set MONGODB_URI to a verified TLS connection with a named database, JWT_SECRET to a strong random secret, and CORS_ORIGIN to the exact HTTPS frontend origin without a trailing slash. Use separate databases and secrets for preview and production. Configure [email](collaboration.md#email-configuration) before signup and [GitHub App credentials](projects.md#operator-setup) before connecting repositories. Keep secrets out of VITE_ variables. Set the GitHub callback and webhook to the public project origin with paths /api/integrations/github/callback and /api/webhooks/github respectively.
+Set MONGODB_URI to a verified TLS connection with a named database, JWT_SECRET to a strong random secret, and CORS_ORIGIN to the exact HTTPS frontend origin without a trailing slash. Use separate databases and secrets for preview and production. Optionally configure [email](collaboration.md#email-configuration) for invitation delivery and [GitHub App credentials](projects.md#operator-setup) before connecting repositories. Keep secrets out of VITE_ variables. Set the GitHub callback and webhook to the public project origin with paths /api/integrations/github/callback and /api/webhooks/github respectively.
 
 ## Smoke checks
 

@@ -150,31 +150,37 @@ export function App() {
             path="/login"
             element={
               auth ? (
-                <Navigate replace to={signedOut ? home : destination || home} />
+                <Navigate
+                  replace
+                  to={
+                    /^\/invite#token=[a-f0-9]{64}$/.test(
+                      location.state?.from || '',
+                    )
+                      ? location.state.from
+                      : signedOut
+                        ? home
+                        : destination || home
+                  }
+                />
               ) : (
                 login
               )
             }
           />
-          {[
-            'register',
-            'verify-email',
-            'forgot-password',
-            'reset-password',
-            'resend-verification',
-            'invite',
-          ].map((path) => (
-            <Route
-              key={path}
-              path={'/' + path}
-              element={
-                <Identity
-                  key={path + location.hash}
-                  session={auth ? { ...auth, signOut, notify } : undefined}
-                />
-              }
-            />
-          ))}
+          {['register', 'forgot-password', 'reset-password', 'invite'].map(
+            (path) => (
+              <Route
+                key={path}
+                path={'/' + path}
+                element={
+                  <Identity
+                    key={path + location.hash}
+                    session={auth ? { ...auth, signOut, notify } : undefined}
+                  />
+                }
+              />
+            ),
+          )}
           {!auth && <Route path="/system/status" element={<PublicStatus />} />}
           {auth ? (
             <Route

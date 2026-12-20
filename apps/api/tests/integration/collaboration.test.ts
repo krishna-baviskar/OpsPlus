@@ -92,6 +92,8 @@ const secret = randomUUID()
 const credentials = (email: string) => ({
   email,
   name: 'Test person',
+  question: 'Which secret phrase?',
+  answer: 'private phrase',
   password: secret,
   confirmPassword: secret,
 })
@@ -110,54 +112,71 @@ async function login(email: string, password = secret) {
   return String(r.body.data.accessToken)
 }
 async function register(email: string, invitation?: string) {
-  await post('auth/register', { ...credentials(email), invitation }).expect(202)
-  await post('auth/verify-email', { token: lastToken(email, 'Verify') }).expect(
-    200,
-  )
+  await post('auth/register', { ...credentials(email), invitation }).expect(201)
   return login(email)
 }
 const a = 'owner@example.test'
 let ownerToken = ''
-it('registers a restricted identity, checks verification, recovery and session invalidation', async () => {
+it('registers a restricted identity, checks question rotation, recovery and session invalidation', async () => {
   const data = credentials(a)
   await post('auth/register', { ...data, role: 'ADMIN' }).expect(400)
   await post('auth/register', { ...data, confirmPassword: 'mismatch' }).expect(
     400,
   )
-  await post('auth/register', data).expect(202)
+  const created = await post('auth/register', data).expect(201)
   await post('auth/register', {
     ...data,
     email: ' OWNER@example.test ',
-  }).expect(202)
+  }).expect(409)
   expect(await c.db!.collection('users').countDocuments({ email: a })).toBe(1)
   const u = await c.db!.collection('users').findOne({ email: a })
   expect(u?.role).toBe('VIEWER')
   expect(u?.passwordHash).toMatch(/^scrypt-v1:/)
-  const token = lastToken(a, 'Verify')
-  expect(JSON.stringify(u)).not.toContain(token)
-  await post('auth/login', { email: a, password: secret }).expect(409)
-  await c
-    .db!.collection('users')
-    .updateOne({ email: a }, { $set: { 'verification.expires': new Date(0) } })
-  await post('auth/verify-email', { token }).expect(410)
-  await post('auth/resend-verification', { email: a }).expect(202)
-  const link = { token: lastToken(a, 'Verify') }
-  await post('auth/verify-email', link).expect(200)
-  await post('auth/verify-email', link).expect(410)
+  expect(messages).toHaveLength(0)
+  expect(u?.verifiedAt).toBeUndefined()
+  expect(JSON.stringify(u)).not.toContain(created.body.data.recoveryKey)
+  expect(u?.answerHash).toMatch(/^scrypt-v1:/)
   const original = await login(a)
   await api
     .get('/api/projects')
     .set('Authorization', 'Bearer ' + original)
     .expect(403)
-  await post('auth/forgot-password', { email: a }).expect(202)
+  const first = { email: a, recoveryKey: created.body.data.recoveryKey }
+  await post('auth/forgot-password', first).expect(200)
+  const security = {
+    question: 'What phrase is secret?',
+    answer: 'Another phrase',
+    currentPassword: secret,
+  }
+  await post(
+    'auth/security-question',
+    { ...security, currentPassword: 'wrong' },
+    original,
+  ).expect(422)
+  const rotated = await post(
+    'auth/security-question',
+    security,
+    original,
+  ).expect(200)
+  await post('auth/forgot-password', first).expect(400)
+  const proof = { email: a, recoveryKey: rotated.body.data.recoveryKey }
+  expect((await post('auth/forgot-password', proof)).body.data.question).toBe(
+    security.question,
+  )
   const fresh = randomUUID()
   const change = {
-    token: lastToken(a, 'Reset'),
+    ...proof,
+    answer: ' another   PHRASE ',
     password: fresh,
     confirmPassword: fresh,
   }
-  await post('auth/reset-password', change).expect(200)
-  await post('auth/reset-password', change).expect(410)
+  await post('auth/recover', { ...change, answer: 'wrong' }).expect(400)
+  const recovered = await post('auth/recover', change).expect(200)
+  await post('auth/recover', change).expect(400)
+  await post('auth/forgot-password', {
+    email: a,
+    recoveryKey: recovered.body.data.recoveryKey,
+  }).expect(200)
   await api
     .get('/api/auth/me')
     .set('Authorization', 'Bearer ' + original)
@@ -232,7 +251,7 @@ const invite = (
     .send({ email: address, role: 'MEMBER', projects: [{ project, role }] })
 const person = 'dev@example.test'
 let dev = ''
-it('requires verified login and atomic, email-bound acceptance for new and existing collaborators', async () => {
+it('requires password login and atomic, email-bound acceptance for new and existing collaborators', async () => {
   const created = await invite(person, 'ultron', 'ENGINEER').expect(201)
   const token = lastToken(person, 'Invitation')
   expect(JSON.stringify(created.body)).not.toContain(token)
@@ -246,6 +265,11 @@ it('requires verified login and atomic, email-bound acceptance for new and exist
     invitation: token,
   }).expect(410)
   dev = await register(person, token)
+  const inbox = await api
+    .get('/api/organisations')
+    .set(headers(dev, 'alpha'))
+    .expect(200)
+  expect(inbox.body.data.invitations).toEqual([])
   await api.get('/api/projects').set(headers(dev, 'alpha')).expect(403)
   const responses = await Promise.all(
     [1, 2].map(() => post('invitations/accept', { token }, dev)),
@@ -381,16 +405,14 @@ it('keeps synthetic GitHub incidents, assignments, independent review and notifi
     .set(as(dev))
     .send({ projectId: 'ultron', existing: true })
     .expect(403)
-  await c
-    .db!.collection('repositories')
-    .insertOne({
-      id: 1888,
-      installation: 170,
-      organisationId: 'alpha',
-      projectId: 'alpha~ultron',
-      name: 'synthetic/ultron',
-      status: 'Completed',
-    })
+  await c.db!.collection('repositories').insertOne({
+    id: 1888,
+    installation: 170,
+    organisationId: 'alpha',
+    projectId: 'alpha~ultron',
+    name: 'synthetic/ultron',
+    status: 'Completed',
+  })
   const payload = JSON.stringify({
     action: 'opened',
     installation: { id: 170 },
@@ -506,4 +528,96 @@ it('keeps synthetic GitHub incidents, assignments, independent review and notifi
   expect(
     (await api.get(path + '/activity').set(as(reviewer))).body.data,
   ).toHaveLength(7)
+}, 20000)
+
+it('supports signup, account settings, recovery and private invitations without mail', async () => {
+  const db = openDatabase(url.href)
+  try {
+    await db.asPromise()
+    const modules = await phase2Routes(db, cfg)
+    const client = supertest(
+      createApp({
+        config: cfg,
+        logger: pino({ level: 'silent' }),
+        modules,
+        isReady: () => true,
+      }),
+    )
+    const registerLocal = async (email: string) => {
+      const signup = await client
+        .post('/api/auth/register')
+        .send(credentials(email))
+        .expect(201)
+      const logged = await client
+        .post('/api/auth/login')
+        .send({ email, password: secret })
+        .expect(200)
+      return {
+        jwt: String(logged.body.data.accessToken),
+        key: String(signup.body.data.recoveryKey),
+      }
+    }
+    const email = 'local-owner@example.test'
+    const owner = await registerLocal(email)
+    const org = 'offline'
+    await client
+      .post('/api/organisations')
+      .set('Authorization', 'Bearer ' + owner.jwt)
+      .send({ slug: org, name: 'Offline' })
+      .expect(201)
+    await client
+      .post('/api/projects')
+      .set(headers(owner.jwt, org))
+      .send({ slug: 'local', name: 'Local' })
+      .expect(201)
+    const guestEmail = 'offline-member@example.test'
+    const issued = await client
+      .post('/api/organisations/offline/invitations')
+      .set(headers(owner.jwt, org))
+      .send({
+        email: guestEmail,
+        role: 'MEMBER',
+        projects: [{ project: 'local', role: 'VIEWER' }],
+      })
+      .expect(201)
+    expect(issued.body.data.invitationToken).toMatch(/^[a-f0-9]{64}$/)
+    const guest = await registerLocal(guestEmail)
+    await client
+      .post('/api/invitations/accept')
+      .set('Authorization', 'Bearer ' + guest.jwt)
+      .send({ token: issued.body.data.invitationToken })
+      .expect(200)
+    const pass = randomUUID()
+    await client
+      .post('/api/auth/change-password')
+      .set('Authorization', 'Bearer ' + owner.jwt)
+      .send({ currentPassword: secret, password: pass, confirmPassword: pass })
+      .expect(200)
+    await client
+      .get('/api/auth/me')
+      .set('Authorization', 'Bearer ' + owner.jwt)
+      .expect(401)
+    await client
+      .post('/api/auth/login')
+      .send({ email, password: pass })
+      .expect(200)
+    const proof = { email, recoveryKey: owner.key }
+    await client.post('/api/auth/forgot-password').send(proof).expect(200)
+    const next = randomUUID()
+    await client
+      .post('/api/auth/recover')
+      .send({
+        ...proof,
+        answer: credentials(email).answer,
+        password: next,
+        confirmPassword: next,
+      })
+      .expect(200)
+    await client
+      .post('/api/auth/login')
+      .send({ email, password: next })
+      .expect(200)
+  } finally {
+    await db.destroy()
+  }
 }, 20000)

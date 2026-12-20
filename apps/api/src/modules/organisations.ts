@@ -136,20 +136,25 @@ export function organisationRoutes(
       })
       .toArray()
     const available = list.map((o) => summary(o, active(o, a.id)!))
-    const invitations = (
-      await table
-        .find({ archived: false, 'invitations.email': a.email })
-        .toArray()
-    ).flatMap((o) =>
-      o.invitations
-        .filter((i) => i.email === a.email && pending(i))
-        .map((i) => ({
-          ...publicInvite(i),
-          organisation: o.name,
-          slug: o.slug,
-          version: o.version,
-        })),
-    )
+    const invitations = !(await users.exists({
+      _id: a.id,
+      verifiedAt: { $type: 'date' },
+    }))
+      ? []
+      : (
+          await table
+            .find({ archived: false, 'invitations.email': a.email })
+            .toArray()
+        ).flatMap((o) =>
+          o.invitations
+            .filter((i) => i.email === a.email && pending(i))
+            .map((i) => ({
+              ...publicInvite(i),
+              organisation: o.name,
+              slug: o.slug,
+              version: o.version,
+            })),
+        )
     send(res, { legacy: !a.selfService, available, invitations })
   })
   router.post('/organisations', throttle(10), async (req, res) => {
@@ -346,7 +351,6 @@ export function organisationRoutes(
       !(await users.exists({
         _id: target.id,
         isActive: true,
-        verifiedAt: { $type: 'date' },
       }))
     )
       throw denied()
@@ -483,7 +487,7 @@ export function organisationRoutes(
         i.projects.map((g) => g.project + ' / ' + g.role).join('\n') +
         '\n' +
         i.message +
-        '\nOpen the invitation, verify your email if required, sign in with your password and review access before accepting.',
+        '\nOpen the invitation, sign in with your password and review access before accepting.',
       'invite',
       raw,
       i.expires,
@@ -518,10 +522,6 @@ export function organisationRoutes(
         req.body,
       )
       canInvite(o, me, input.role, input.projects)
-      if (!mail.enabled)
-        throw conflict(
-          'Configure transactional email before inviting colleagues.',
-        )
       await validateProjects(o, input.projects)
       if (
         input.email === a.email ||
@@ -552,7 +552,14 @@ export function organisationRoutes(
       record(o, me.id, 'Invitation created', i.id)
       await persist(c, o)
       await deliver(o, i, t.token)
-      send(res, publicInvite(i), 201)
+      send(
+        res,
+        {
+          ...publicInvite(i),
+          ...(!mail.enabled && { invitationToken: t.token }),
+        },
+        201,
+      )
     },
   )
   router.post(
@@ -574,7 +581,6 @@ export function organisationRoutes(
         record(o, me.id, 'Invitation revoked', id)
         await persist(c, o)
       } else {
-        if (!mail.enabled) throw conflict('Email is disabled.')
         if (
           o.invitations.some(
             (x) =>
@@ -597,6 +603,8 @@ export function organisationRoutes(
         record(o, me.id, 'Invitation reissued', id)
         await persist(c, o)
         await deliver(o, i, t.token)
+        if (!mail.enabled)
+          return send(res, { ...publicInvite(i), invitationToken: t.token })
       }
       send(res, publicInvite(i))
     },
@@ -652,15 +660,15 @@ export function organisationRoutes(
       if (
         !(await users.exists({
           _id: actor.id,
-          verifiedAt: { $type: 'date' },
+          ...('token' in input ? {} : { verifiedAt: { $type: 'date' } }),
           isActive: true,
           email: i.email,
         }))
       )
         throw new ApiError(
           409,
-          'VERIFY',
-          'Verify this address before accepting.',
+          'INVITE_LINK',
+          'Open your private invitation link to continue.',
         )
       if (action === 'decline') {
         i.status = 'Declined'

@@ -127,3 +127,54 @@
     animation-delay: 90ms;
   }
 }
+
+.recovery-key {
+  margin: 18px 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+.recovery-key code {
+  display: block;
+  user-select: all;
+  overflow-wrap: anywhere;
+  letter-spacing: 0.04em;
+  margin: 12px 0;
+}
+.recovery-key p,
+.recovery-prompt {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 10px 0;
+}
+.auth .alternate-recovery {
+  display: block;
+  margin: 16px auto 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  text-decoration: underline;
+  font-size: 13px;
+}
+.auth:has(.account-flow) {
+  padding-block: 68px;
+  min-height: 100dvh;
+  height: auto;
+}
+.auth .account-flow:has(#question) {
+  padding-block: 24px;
+}
+.auth .account-flow:has(#question) label {
+  margin-top: 10px;
+}
+.auth .account-flow .inputIcon {
+  min-width: 0;
+}
+.auth .account-flow .inputIcon input {
+  min-width: 0;
+}
+
+.overview.login:has(.account-flow) {
+  background-attachment: scroll;
+}

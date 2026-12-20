@@ -85,7 +85,7 @@ export function auth(users: Users, secret: string) {
       isActive: true,
       tokenVersion: identity.version,
     })
-    if (!user || (user.selfService && !user.verifiedAt)) throw unauthorized()
+    if (!user) throw unauthorized()
     return {
       ...(user.selfService && { selfService: true }),
       id: user.id,
@@ -175,12 +175,6 @@ export function auth(users: Users, secret: string) {
       .select('+passwordHash')
     const match = await verifyPassword(input.password, user?.passwordHash)
     if (!user?.isActive || !match) throw unauthorized()
-    if (user.selfService && !user.verifiedAt)
-      throw new ApiError(
-        409,
-        'VERIFY',
-        'Verify your email before signing in. Use Resend verification for a new link.',
-      )
     const accessToken = await new SignJWT({ ver: user.tokenVersion })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setSubject(user.id)

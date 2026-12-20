@@ -172,7 +172,6 @@ export default function Login({
       <div className="auth-links">
         <Link to="/register">Create Account</Link>
         <Link to="/forgot-password">Forgot Password</Link>
-        <Link to="/resend-verification">Resend verification</Link>
       </div>
     </AuthFrame>
   )

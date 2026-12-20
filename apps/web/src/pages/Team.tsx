@@ -2,7 +2,7 @@
 import { Link, useNavigate } from 'react-router'
 import { request, useSession, useData, type User } from '../services/workspace'
 import { Modal, Loading, Alert } from '../components/ui/Kit'
-import { Secret, type Invitation } from './Identity'
+import { RecoverySetup, RecoveryKey, Secret, type Invitation } from './Identity'
 import type { Project } from './Projects'
 
 type Assignment = { project: string; role: User['role']; count?: number }
@@ -130,6 +130,7 @@ export function OrganisationSummary() {
   )
 }
 export function Team() {
+  const [share, setShare] = useState('')
   const s = useSession(),
     q = useOrg()
   const [tab, open] = useState(
@@ -183,12 +184,13 @@ export function Team() {
     wait(true)
     fail('')
     try {
-      await request(
+      const issued = await request<{ invitationToken?: string }>(
         base + '/invitations/' + pending.id + '/' + pending.action,
         s,
         {},
       )
       await s.refreshAccess?.()
+      setShare(issued.invitationToken || '')
       s.notify('Invitation updated')
     } catch (e) {
       fail((e as Error).message)
@@ -416,13 +418,29 @@ export function Team() {
           </button>
         </Modal>
       )}
+      {share && (
+        <Modal title="Private invitation link" close={() => setShare('')}>
+          <p>
+            Share this link privately with the invited person. It will only
+            appear once.
+          </p>
+          <input
+            aria-label="Invitation link"
+            readOnly
+            value={window.location.origin + '/invite#token=' + share}
+            onFocus={(e) => e.target.select()}
+          />
+          <button onClick={() => setShare('')}>Done</button>
+        </Modal>
+      )}
       {edit && (
         <AccessDialog
           org={org}
           target={edit}
           initial={project}
           close={() => manage(undefined)}
-          saved={() => {
+          saved={(link) => {
+            setShare(link || '')
             manage(undefined)
             if (edit === 'invite') {
               open('Invitations')
@@ -447,7 +465,7 @@ function AccessDialog({
   target: Person | 'invite'
   initial: string
   close: () => void
-  saved: () => void
+  saved: (link?: string) => void
 }) {
   const s = useSession(),
     person = target === 'invite' ? undefined : target
@@ -479,7 +497,10 @@ function AccessDialog({
         role,
         projects: access.map(({ project, role }) => ({ project, role })),
       }
-      const result = await request<{ delivery?: string }>(
+      const result = await request<{
+        delivery?: string
+        invitationToken?: string
+      }>(
         '/organisations/' +
           org.slug +
           (person ? '/members/' + person.id : '/invitations'),
@@ -496,7 +517,7 @@ function AccessDialog({
           ? 'Membership updated'
           : 'Invitation created / ' + result.delivery,
       )
-      saved()
+      saved(result.invitationToken)
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -732,11 +753,12 @@ export function Account() {
     q = useData<{
       name: string
       email: string
-      verifiedAt?: string
+      securityQuestion?: string
       securityEvents?: { action: string; at: string }[]
     }>('/auth/profile')
   const [error, fail] = useState(''),
     [busy, wait] = useState(false)
+  const [newKey, showKey] = useState('')
   const nav = useNavigate()
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -744,7 +766,21 @@ export function Account() {
     fail('')
     const body = Object.fromEntries(new FormData(e.currentTarget))
     try {
-      if (body.name !== undefined) {
+      if (body.question !== undefined) {
+        const form = e.currentTarget
+        const result = await request<{ recoveryKey: string }>(
+          '/auth/security-question',
+          s,
+          {
+            question: body.question,
+            answer: body.answer,
+            currentPassword: body.confirmIdentity,
+          },
+        )
+        form.reset()
+        showKey(result.recoveryKey)
+        await q.refetch()
+      } else if (body.name !== undefined) {
         await request('/auth/profile', s, body, undefined, 'PATCH')
         await q.refetch()
         s.notify('Name updated. Sign in again to refresh the account menu.')
@@ -765,11 +801,7 @@ export function Account() {
     <div className="projects">
       <h1>{q.data.name}</h1>
       <p>{s.user.email}</p>
-      <p>
-        {' '}
-        {q.data.verifiedAt ? 'Verified' : 'Legacy account'} / {s.user.role} /
-        Active
-      </p>
+      <p> Account / {s.user.role} / Active</p>
       <form className="panel projects" onSubmit={submit}>
         <label>
           Full name
@@ -811,6 +843,23 @@ export function Account() {
             </p>
           ))}
       </form>
+      <form
+        key={String(q.data.securityQuestion) + Boolean(newKey)}
+        className="panel projects"
+        onSubmit={submit}
+      >
+        <h2>Security question</h2>
+        <p>Saving a question replaces your previous answer and recovery key.</p>
+        <Secret label="Confirm current password" name="confirmIdentity" />
+        <RecoverySetup current={q.data.securityQuestion} />
+        <button disabled={busy}>Save security question</button>
+      </form>
+      {newKey && (
+        <Modal title="Recovery updated" close={() => showKey('')}>
+          <RecoveryKey value={newKey} />
+          <button onClick={() => showKey('')}>I've saved my key</button>
+        </Modal>
+      )}
       {error && <p role="alert">{error}</p>}
       <button onClick={() => s.signOut()}>Sign out</button>
     </div>

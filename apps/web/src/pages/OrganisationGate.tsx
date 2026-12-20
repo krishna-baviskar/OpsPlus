@@ -27,10 +27,12 @@ export default function OrganisationGate({
   session: Session
   children: (user: User) => ReactNode
 }) {
-  const [choice, choose] = useState(''),
+  const location = useLocation()
+  const [choice, choose] = useState<string>(
+      typeof location.state?.joined === 'string' ? location.state.joined : '',
+    ),
     [ignored, ignore] = useState(false)
   const nav = useNavigate(),
-    location = useLocation(),
     cache = useQueryClient()
   const q = useQuery({
     queryKey: ['directory', session.user.id],
@@ -213,11 +215,7 @@ function Inbox({ items, back }: { items: Invitation[]; back: () => void }) {
             </button>
           </section>
         ))}
-        {error && (
-          <p role="alert">
-            {error} <Link to="/resend-verification">Verify email</Link>
-          </p>
-        )}
+        {error && <p role="alert">{error}</p>}
         <button type="button" onClick={back}>
           Continue without accepting
         </button>
@@ -334,16 +332,25 @@ function Onboarding({ org }: { org?: Affiliation }) {
         if (!body.email)
           throw Error('Enter an email address or choose Finish setup.')
         if (body.email) {
-          const i = await request<{ delivery: string }>(
-            prefix + '/invitations',
-            s,
-            {
-              email: body.email,
-              role: 'MEMBER',
-              projects: [{ project, role: body.role }],
-            },
-          )
-          setSent((v) => [...v, body.email + ' / ' + i.delivery])
+          const i = await request<{
+            delivery: string
+            invitationToken?: string
+          }>(prefix + '/invitations', s, {
+            email: body.email,
+            role: 'MEMBER',
+            projects: [{ project, role: body.role }],
+          })
+          setSent((v) => [
+            ...v,
+            body.email +
+              ' / ' +
+              (i.invitationToken
+                ? 'Share privately: ' +
+                  location.origin +
+                  '/invite#token=' +
+                  i.invitationToken
+                : i.delivery),
+          ])
           await s.refreshAccess?.()
         }
       }
@@ -505,7 +512,7 @@ function Onboarding({ org }: { org?: Affiliation }) {
           </>
         )}
         {sent.map((x) => (
-          <p key={x} role="status">
+          <p key={x} role="status" style={{ overflowWrap: 'anywhere' }}>
             {x}
           </p>
         ))}

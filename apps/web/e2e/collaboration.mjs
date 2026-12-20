@@ -9,7 +9,8 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const password = randomUUID(),
   admin = 'maya@example.test',
   dev = 'kai@example.test'
-const folder = 'docs/screenshots/collaboration/'
+const folder =
+  process.env.COLLABORATION_SCREENSHOTS || 'docs/screenshots/collaboration/'
 mkdirSync(folder, { recursive: true })
 const errors = []
 async function pageFor() {
@@ -83,13 +84,14 @@ async function signup(page, name, email) {
   else await field(page, 'Email address').fill(email)
   await field(page, 'Password').fill(password)
   await field(page, 'Confirm password').fill(password)
+  await field(page, 'Security question').fill('What is my secret phrase?')
+  await field(page, 'Security answer').fill('Synthetic answer')
   await button(page, 'Create Account')
-  await text(page, 'Check your email')
-  await page.goto(await mail(email, 'Verify your email'))
-  await text(page, 'Verify email')
-  if (email === admin) await shot(page, 'verify')
-  await button(page, 'Verify email')
-  await text(page, 'Email verified')
+  await text(page, 'Account created')
+  assert.match(
+    await page.locator('.recovery-key code').innerText(),
+    /^[a-f0-9]{32}$/,
+  )
   await link(page, 'Sign In')
   await login(page, email)
 }
@@ -218,14 +220,21 @@ try {
   await link(p, 'My profile')
   await text(p, 'Account security')
   await shot(p, 'account')
+  await field(p, 'Confirm current password').fill(password)
+  await field(p, 'Security question').fill('What was the next secret phrase?')
+  await field(p, 'Security answer').fill('New synthetic answer')
+  await button(p, 'Save security question')
+  const key = await p.locator('.recovery-key code').innerText()
+  await button(p, "I've saved my key")
   await button(p, 'Sign out')
   await link(p, 'Forgot Password')
   await text(p, 'Forgot password')
   await field(p, 'Email address').fill(admin)
   await shot(p, 'recovery')
-  await button(p, 'Send email')
-  await text(p, 'Check your email')
-  await p.goto(await mail(admin, 'Reset your password'))
+  await field(p, 'Recovery key').fill(key)
+  await button(p, 'Continue')
+  await text(p, 'What was the next secret phrase?')
+  await field(p, 'Security answer').fill('New synthetic answer')
   await field(p, 'New password').waitFor()
   await shot(p, 'reset')
   const fresh = randomUUID()
@@ -245,7 +254,9 @@ try {
   for (const page of browser.contexts().flatMap((x) => x.pages()))
     console.log(
       new URL(page.url()).pathname,
-      (await page.locator('body').innerText()).slice(-550),
+      (await page.locator('body').innerText())
+        .replace(/[a-f0-9]{32,}/g, '[redacted]')
+        .slice(-550),
     )
   throw e
 } finally {

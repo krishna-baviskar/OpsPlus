@@ -114,9 +114,12 @@ All paths below follow /api. Use JSON and the existing authenticated session for
 
 | Method and path | Request and effect |
 | --- | --- |
-| POST /auth/register | name, email, password, confirmPassword and optional invitation token. Creates a pending account. |
-| POST /auth/verify-email | token from the verification email. Sign in separately. |
-| POST /auth/resend-verification or /auth/forgot-password | email. The generic response does not confirm delivery. |
+| POST /auth/register | name, email, password, confirmPassword, question, answer and optional invitation token. Returns a recoveryKey once. Sign in immediately. |
+| POST /auth/security-question | Authenticated currentPassword, question and answer. Returns a new recoveryKey. |
+| POST /auth/forgot-password | email and recoveryKey. Returns the security question. |
+| POST /auth/recover | email, recoveryKey, answer, password and confirmPassword. Replaces the key and invalidates sessions. |
+| GET /auth/recovery-options | Whether older accounts can use email recovery. |
+| POST /auth/request-reset-email | Optional reset email for previously verified or legacy users. |
 | POST /auth/reset-password | token, password and confirmPassword. Invalidates old sessions. |
 | GET or PATCH /auth/profile | Read account information or change name. |
 | POST /auth/change-password | currentPassword, password and confirmPassword. Sign in again. |
@@ -127,6 +130,6 @@ All paths below follow /api. Use JSON and the existing authenticated session for
 | POST /organisations/:org/invitations | Invite by email with role and project grants. |
 | POST /organisations/:org/invitations/:id/:action | Resend or revoke a pending invitation. |
 | POST /invitations/preview | Inspect an invitation by token. |
-| POST /invitations/accept or /decline | Verified matching account and token or current inbox id, slug and version. |
+| POST /invitations/accept or /decline | Matching account and private invitation token. Previously verified addresses can also use the current inbox id, slug and version. |
 
 Send X-Organisation with the selected organisation slug for scoped operations. Use the project identifier returned by the server. Refresh the organisation after a version conflict before resubmitting. Never log link fragments or include tokens in query strings.

@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import {
   Eye,
   EyeOff,
@@ -33,9 +33,17 @@ export function Secret({
           name={name}
           value={value}
           onChange={(e) => set(e.target.value)}
-          autoComplete={fresh ? 'new-password' : 'current-password'}
+          autoComplete={
+            name === 'answer' || name === 'recoveryKey'
+              ? 'off'
+              : fresh
+                ? 'new-password'
+                : 'current-password'
+          }
           maxLength={256}
-          minLength={fresh ? 12 : 1}
+          minLength={
+            name === 'answer' ? 4 : name === 'recoveryKey' ? 32 : fresh ? 12 : 1
+          }
           type={show ? 'text' : 'password'}
         />
         <button
@@ -79,14 +87,62 @@ export function InvitationDetails({ invite }: { invite: Invitation }) {
           {g.project} / {g.role}
         </p>
       ))}
-      <small>
-        Access begins only after you verify your email, sign in and accept.
-      </small>
+      <small>Access begins only after you sign in and accept.</small>
     </>
+  )
+}
+export function RecoverySetup({ current }: { current?: string }) {
+  return (
+    <>
+      <label htmlFor="question">Security question</label>
+      <div className="inputIcon">
+        <LockKeyhole />
+        <input
+          name="question"
+          id="question"
+          defaultValue={current}
+          required
+          minLength={8}
+          maxLength={160}
+          placeholder="Write a private question"
+          autoComplete="off"
+        />
+      </div>
+      <Secret name="answer" label="Security answer" />
+      <small>Use at least 4 characters. Choose an answer only you know.</small>
+    </>
+  )
+}
+export function RecoveryKey({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <section className="recovery-key" aria-label="Save your recovery key">
+      <strong>Save your recovery key</strong>
+      <p>
+        Store this key in your password manager. You need it and your security
+        answer to reset your password. It appears only once.
+      </p>
+      <code>{value}</code>
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value)
+            setCopied(true)
+          } catch {
+            const code = document.querySelector('.recovery-key code')
+            if (code) window.getSelection()?.selectAllChildren(code)
+          }
+        }}
+      >
+        {copied ? 'Copied' : 'Copy recovery key'}
+      </button>
+    </section>
   )
 }
 export default function Identity({ session }: { session?: Session }) {
   const { pathname, hash } = useLocation()
+  const navigate = useNavigate()
   const route = pathname.slice(1)
   const [token] = useState(
     () => new URLSearchParams(hash.slice(1)).get('token') || '',
@@ -95,22 +151,26 @@ export default function Identity({ session }: { session?: Session }) {
   const [busy, wait] = useState(false),
     [error, fail] = useState(''),
     [done, finish] = useState('')
+  const [key, setKey] = useState('')
+  const [question, ask] = useState('')
+  const [emailReset, toggle] = useState(false)
+  const [canEmail, allowEmail] = useState(false)
   const signup = route === 'register',
-    reset = route === 'reset-password',
     preview = route === 'invite',
-    verify = route === 'verify-email'
+    forgot = route === 'forgot-password',
+    reset = route === 'reset-password' || !!question
   const title = signup
     ? 'Create Account'
     : reset
       ? 'Reset password'
       : preview
         ? 'Your invitation'
-        : verify
-          ? 'Verify email'
-          : route === 'forgot-password'
-            ? 'Forgot password'
-            : 'Resend verification'
+        : 'Forgot password'
   useEffect(() => {
+    if (forgot)
+      void request<{ email: boolean }>('/auth/recovery-options')
+        .then((options) => allowEmail(options.email))
+        .catch(() => allowEmail(false))
     document.title = title + ' · OpsPlus'
     if (!(preview || (signup && token))) return
     let active = true
@@ -137,22 +197,44 @@ export default function Identity({ session }: { session?: Session }) {
     fail('')
     try {
       if (preview && session) {
-        await request('/invitations/accept', session, { token })
-        finish('Invitation accepted')
+        const joined = await request<{
+          slug: string
+          projects: { project: string }[]
+        }>('/invitations/accept', session, { token })
+        navigate(
+          '/dashboard#p=' +
+            (joined.projects.length === 1
+              ? joined.projects[0]!.project
+              : 'all'),
+          { replace: true, state: { joined: joined.slug } },
+        )
       } else {
-        await request('/auth/' + route, undefined, {
+        const action = question
+          ? 'recover'
+          : emailReset
+            ? 'request-reset-email'
+            : route
+        const result = await request<{
+          question?: string
+          recoveryKey?: string
+        }>('/auth/' + action, undefined, {
           ...data,
           ...(signup && token
             ? { invitation: token }
-            : reset || verify
+            : route === 'reset-password'
               ? { token }
               : {}),
         })
+        if (result.question) {
+          ask(result.question)
+          return
+        }
+        setKey(result.recoveryKey || '')
         finish(
-          reset
-            ? 'Password reset'
-            : verify
-              ? 'Email verified'
+          signup
+            ? 'Account created'
+            : reset
+              ? 'Password reset'
               : 'Check your email',
         )
       }
@@ -163,7 +245,14 @@ export default function Identity({ session }: { session?: Session }) {
     }
   }
   const signIn = (
-    <Link to="/login" state={invite ? { invitedEmail: invite.email } : null}>
+    <Link
+      to="/login"
+      state={
+        invite
+          ? { invitedEmail: invite.email, from: '/invite#token=' + token }
+          : null
+      }
+    >
       Sign In
     </Link>
   )
@@ -175,11 +264,12 @@ export default function Identity({ session }: { session?: Session }) {
           <>
             <p role="status">
               {done === 'Check your email'
-                ? 'If eligible, you will receive an email with the next steps. Check spam or request another link. Already registered? Sign in instead.'
+                ? 'For accounts with email recovery enabled, a reset link will arrive shortly. Check your spam folder too.'
                 : preview
                   ? 'Your access is active.'
                   : 'Sign in with your email and password to continue.'}
             </p>
+            {key && <RecoveryKey value={key} />}
             {preview ? <Link to="/dashboard">Open Workspace</Link> : signIn}
             {done === 'Check your email' && (
               <button type="button" onClick={() => finish('')}>
@@ -222,9 +312,9 @@ export default function Identity({ session }: { session?: Session }) {
                     ? 'Use your email and a password to join OpsPlus.'
                     : reset
                       ? 'Choose a new password. This signs you out of existing sessions.'
-                      : verify
-                        ? 'Confirm your email address before signing in.'
-                        : 'Enter your email to request a new link.'}
+                      : emailReset
+                        ? 'For older accounts with email recovery enabled.'
+                        : 'Enter your email and the recovery key you saved in OpsPlus.'}
                 </p>
                 {signup && (
                   <label>
@@ -240,7 +330,7 @@ export default function Identity({ session }: { session?: Session }) {
                     </div>
                   </label>
                 )}
-                {!reset && !verify && (
+                {(signup || forgot) && (
                   <label>
                     Email address
                     <div className="inputIcon">
@@ -252,12 +342,23 @@ export default function Identity({ session }: { session?: Session }) {
                         maxLength={254}
                         placeholder="you@company.com"
                         required
-                        readOnly={!!token}
+                        readOnly={!!token || !!question}
                         key={invite?.email}
                         defaultValue={invite?.email}
                       />
                     </div>
                   </label>
+                )}
+                {forgot && !emailReset && (
+                  <div hidden={!!question}>
+                    <Secret name="recoveryKey" label="Recovery key" />
+                  </div>
+                )}
+                {question && (
+                  <>
+                    <p className="recovery-prompt">{question}</p>
+                    <Secret label="Security answer" name="answer" />
+                  </>
                 )}
                 {(signup || reset) && (
                   <>
@@ -273,21 +374,39 @@ export default function Identity({ session }: { session?: Session }) {
                     />
                   </>
                 )}
+                {signup && <RecoverySetup />}
                 <button
                   className="primary"
                   disabled={busy || Boolean(signup && token && !invite)}
                 >
                   {busy
                     ? 'Working…'
-                    : verify
-                      ? 'Verify email'
-                      : signup
-                        ? 'Create Account'
-                        : reset
-                          ? 'Reset password'
-                          : 'Send email'}
+                    : signup
+                      ? 'Create Account'
+                      : reset
+                        ? 'Reset password'
+                        : emailReset
+                          ? 'Send email'
+                          : 'Continue'}
                   <ArrowRight />
                 </button>
+                {forgot && (canEmail || !!question) && (
+                  <button
+                    type="button"
+                    className="alternate-recovery"
+                    onClick={() => {
+                      fail('')
+                      if (question) ask('')
+                      else toggle(!emailReset)
+                    }}
+                  >
+                    {question
+                      ? 'Use a different key'
+                      : emailReset
+                        ? 'Use recovery key'
+                        : 'Older account? Use email recovery'}
+                  </button>
+                )}
                 <div className="identity-links">
                   {signup ? 'Already have an account? ' : ''}
                   {signIn}
@@ -297,9 +416,9 @@ export default function Identity({ session }: { session?: Session }) {
             {error && (
               <div role="alert">
                 {error}{' '}
-                <Link to={reset ? '/forgot-password' : '/resend-verification'}>
-                  {reset ? 'Request a new reset link' : 'Resend verification'}
-                </Link>
+                {route === 'reset-password' && (
+                  <Link to="/forgot-password">Request a new reset link</Link>
+                )}
               </div>
             )}
           </>

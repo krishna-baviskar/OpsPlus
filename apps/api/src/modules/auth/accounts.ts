@@ -1,4 +1,5 @@
-﻿import { Router, type RequestHandler } from 'express'
+import { randomBytes } from 'node:crypto'
+import { Router, type RequestHandler } from 'express'
 import { z } from 'zod'
 import { ApiError, parse, send } from '../../middleware/api.ts'
 import type { Config } from '../../config/env.ts'
@@ -23,8 +24,32 @@ const match = ({
   confirmPassword: string
 }) => password === confirmPassword
 export const token = z.string().regex(/^[a-f0-9]{64}$/)
+const security = {
+  question: z.string().trim().min(8).max(160),
+  answer: z
+    .string()
+    .max(256)
+    .transform((v) =>
+      v.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' '),
+    )
+    .pipe(z.string().min(4).max(256)),
+}
+const recoveryKey = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-f0-9]{32}$/)
+const newKey = () => randomBytes(16).toString('hex')
+const rejected = () =>
+  new ApiError(400, 'RECOVERY', 'Check your recovery details and try again.')
 const signup = z
-  .strictObject({ email, name, ...passwords, invitation: token.optional() })
+  .strictObject({
+    email,
+    name,
+    ...passwords,
+    ...security,
+    invitation: token.optional(),
+  })
   .refine(match, { path: ['confirmPassword'] })
 const passwordUpdate = z
   .strictObject({ ...passwords, token })
@@ -61,26 +86,19 @@ export function accountRoutes(
   cfg: Config,
 ) {
   const router = Router()
+  router.get('/recovery-options', (_, res) =>
+    send(res, { email: mail.enabled }),
+  )
   const enabled = () => {
     if (!mail.enabled)
       throw new ApiError(
         409,
         'EMAIL_DISABLED',
-        'An operator must configure email delivery first.',
+        'Email recovery is unavailable. Use your saved recovery key.',
       )
   }
   const generic = { requested: true }
-  const verify = (to: string, t: ReturnType<typeof newToken>) =>
-    mail.send(
-      to,
-      'Verify your email',
-      'Confirm your email address, then sign in with your password.',
-      'verify-email',
-      t.token,
-      t.expires,
-    )
   router.post('/register', throttle(10), async (req, res) => {
-    enabled()
     const data = parse(signup, req.body)
     if (
       data.invitation &&
@@ -97,7 +115,7 @@ export function accountRoutes(
       }))
     )
       throw invalid()
-    const t = newToken(cfg.VERIFY_MINUTES)
+    const key = newKey()
     const passwordHash = await hashPassword(data.password)
     try {
       await users.create({
@@ -106,77 +124,136 @@ export function accountRoutes(
         passwordHash,
         selfService: true,
         role: 'VIEWER',
-        verification: { hash: t.hash, expires: t.expires },
+        securityQuestion: data.question,
+        answerHash: await hashPassword(data.answer),
+        recoveryKeyHash: digest(key),
         securityEvents: [{ action: 'Registered', at: new Date() }],
       })
     } catch (e) {
       if (e instanceof Error && 'code' in e && e.code === 11000)
-        return send(res, generic, 202)
+        throw new ApiError(
+          409,
+          'REGISTER',
+          'Unable to create this account. Try signing in or resetting your password.',
+        )
       throw e
     }
-    send(res, generic, 202)
-    await verify(data.email, t)
+    send(res, { recoveryKey: key }, 201)
   })
-  router.post('/verify-email', throttle(20), async (req, res) => {
-    const data = parse(z.strictObject({ token }), req.body)
-    const result = await users.updateOne(
+  router.post('/security-question', throttle(8), async (req, res) => {
+    const actor = await authenticate(req)
+    const data = parse(
+      z.strictObject({
+        ...security,
+        currentPassword: z.string().min(1).max(256),
+      }),
+      req.body,
+    )
+    const user = await users.findById(actor.id).select('+passwordHash')
+    if (
+      !user ||
+      !(await verifyPassword(data.currentPassword, user.passwordHash))
+    )
+      throw new ApiError(422, 'PASSWORD', 'Check your current password.')
+    const key = newKey()
+    const updated = await users.updateOne(
       {
+        _id: actor.id,
         isActive: true,
-        verifiedAt: { $exists: false },
-        'verification.hash': digest(data.token),
-        'verification.expires': { $gt: new Date() },
+        tokenVersion: user.tokenVersion,
+        passwordHash: user.passwordHash,
       },
       {
-        $set: { verifiedAt: new Date() },
-        $unset: { verification: 1 },
-        $push: audit('Email verified'),
+        $set: {
+          securityQuestion: data.question,
+          answerHash: await hashPassword(data.answer),
+          recoveryKeyHash: digest(key),
+        },
+        $unset: { recovery: 1 },
+        $push: audit('Security question and recovery key updated'),
       },
     )
-    if (!result.modifiedCount) throw invalid()
-    send(res, { verified: true })
+    if (!updated.modifiedCount) throw rejected()
+    send(res, { recoveryKey: key })
   })
-  for (const recovery of [true, false]) {
-    const route = recovery ? '/forgot-password' : '/resend-verification'
-    router.post(route, throttle(8), async (req, res) => {
-      enabled()
-      const input = parse(z.strictObject({ email }), req.body)
-      const key = recovery ? 'recovery' : 'verification'
-      const t = newToken(recovery ? cfg.RESET_MINUTES : cfg.VERIFY_MINUTES)
-      const result = await users.updateOne(
-        {
-          email: input.email,
-          isActive: true,
-          ...(recovery
-            ? {
-                $or: [
-                  { verifiedAt: { $type: 'date' } },
-                  { selfService: { $ne: true } },
-                ],
-              }
-            : { verifiedAt: { $exists: false } }),
+  router.post('/forgot-password', throttle(10), async (req, res) => {
+    const data = parse(z.strictObject({ email, recoveryKey }), req.body)
+    const u = await users
+      .findOne({
+        email: data.email,
+        isActive: true,
+        recoveryKeyHash: digest(data.recoveryKey),
+      })
+      .select('+securityQuestion')
+    if (!u?.securityQuestion) throw rejected()
+    send(res, { question: u.securityQuestion })
+  })
+  router.post('/recover', throttle(8), async (req, res) => {
+    const data = parse(
+      z
+        .strictObject({
+          email,
+          recoveryKey,
+          answer: security.answer,
+          ...passwords,
+        })
+        .refine(match, { path: ['confirmPassword'] }),
+      req.body,
+    )
+    const filter = {
+      email: data.email,
+      isActive: true,
+      recoveryKeyHash: digest(data.recoveryKey),
+    }
+    const u = await users.findOne(filter).select('+answerHash')
+    if (!u?.answerHash || !(await verifyPassword(data.answer, u.answerHash)))
+      throw rejected()
+    const key = newKey()
+    const updated = await users.updateOne(
+      { ...filter, _id: u._id, tokenVersion: u.tokenVersion },
+      {
+        $set: {
+          passwordHash: await hashPassword(data.password),
+          recoveryKeyHash: digest(key),
         },
-        {
-          $set: { [key]: { hash: t.hash, expires: t.expires } },
-          $push: audit(
-            recovery ? 'Recovery requested' : 'Verification requested',
-          ),
-        },
+        $inc: { tokenVersion: 1 },
+        $unset: { recovery: 1 },
+        $push: audit('Password reset with recovery key'),
+      },
+    )
+    if (!updated.modifiedCount) throw rejected()
+    send(res, { changed: true, recoveryKey: key })
+  })
+  // Retain optional email recovery for previously verified and legacy accounts.
+  router.post('/request-reset-email', throttle(8), async (req, res) => {
+    enabled()
+    const input = parse(z.strictObject({ email }), req.body)
+    const t = newToken(cfg.RESET_MINUTES)
+    const result = await users.updateOne(
+      {
+        email: input.email,
+        isActive: true,
+        $or: [
+          { verifiedAt: { $type: 'date' } },
+          { selfService: { $ne: true } },
+        ],
+      },
+      {
+        $set: { recovery: { hash: t.hash, expires: t.expires } },
+        $push: audit('Recovery requested'),
+      },
+    )
+    send(res, generic, 202)
+    if (result.modifiedCount)
+      await mail.send(
+        input.email,
+        'Reset your password',
+        'Choose a new password to invalidate all existing sessions.',
+        'reset-password',
+        t.token,
+        t.expires,
       )
-      send(res, generic, 202)
-      if (result.modifiedCount) {
-        if (recovery)
-          await mail.send(
-            input.email,
-            'Reset your password',
-            'Choose a new password to invalidate all existing sessions.',
-            'reset-password',
-            t.token,
-            t.expires,
-          )
-        else await verify(input.email, t)
-      }
-    })
-  }
+  })
   router.post('/reset-password', throttle(12), async (req, res) => {
     const data = parse(passwordUpdate, req.body)
     const hash = digest(data.token)
@@ -190,7 +267,12 @@ export function accountRoutes(
       {
         $set: { passwordHash },
         $inc: { tokenVersion: 1 },
-        $unset: { recovery: 1 },
+        $unset: {
+          recovery: 1,
+          recoveryKeyHash: 1,
+          answerHash: 1,
+          securityQuestion: 1,
+        },
         $push: audit('Password reset'),
       },
     )
@@ -246,7 +328,7 @@ export function accountRoutes(
     const actor = await authenticate(req)
     const user = await users
       .findById(actor.id)
-      .select('name email verifiedAt +securityEvents')
+      .select('name email verifiedAt +securityQuestion +securityEvents')
     send(res, user)
   })
   return router
