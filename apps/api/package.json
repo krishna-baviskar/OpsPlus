@@ -16,6 +16,7 @@
     "seed:reviewer": "node --env-file-if-exists=.env src/seed-admin.ts REVIEWER"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.5",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "helmet": "^8.1.0",

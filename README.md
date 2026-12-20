@@ -1,6 +1,6 @@
 # OpsPlus
 
-For registration, email setup, invitations and organisation access, see the [collaboration guide and verification report](docs/collaboration.md).
+For registration, email setup, invitations and organisation access, see the [collaboration guide and verification report](docs/collaboration.md). For hosting, see [Vercel services](docs/vercel.md).
 
 **Detect. Automate. Resolve. Verify.**
 

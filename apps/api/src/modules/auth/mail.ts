@@ -1,6 +1,7 @@
 ﻿import { randomBytes, createHash, randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
+import { waitUntil } from '@vercel/functions'
 import type { Config } from '../../config/env.ts'
 
 export const digest = (token: string) =>
@@ -88,7 +89,12 @@ export function mailer(cfg: Config, capture?: (m: Message) => void) {
     return 'Failed'
   }
   return {
-    send,
+    send(...args: Parameters<typeof send>) {
+      const delivery = send(...args)
+      // Account routes return a generic response before email delivery completes.
+      if (process.env.VERCEL === '1') waitUntil(delivery)
+      return delivery
+    },
     enabled:
       provider !== 'disabled' || Boolean(cfg.NODE_ENV === 'test' && capture),
   }

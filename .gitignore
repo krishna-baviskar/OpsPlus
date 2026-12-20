@@ -11,6 +11,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .vscode/
+.vercel/
 .idea/
 *.pem
 *.key
