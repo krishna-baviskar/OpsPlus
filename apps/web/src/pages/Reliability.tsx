@@ -62,8 +62,17 @@ function useAction() {
       body?: object
       method?: string
     }) => request(path, session, body, undefined, method),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: ['workspace', session.user.id] }),
+    onSuccess: (_, { path }) =>
+      client.invalidateQueries({
+        queryKey: ['workspace', session.user.id],
+        ...(path.startsWith('/notifications/')
+          ? {
+              predicate: (query) =>
+                query.queryKey[2] === '/notifications' ||
+                query.queryKey[2] === '/notifications/unread-count',
+            }
+          : {}),
+      }),
   })
 }
 function Controls({ service }: { service?: Service }) {
@@ -71,7 +80,10 @@ function Controls({ service }: { service?: Service }) {
   const action = useAction()
   const path = service ? base + '/' + service._id : base
   const title = service ? 'Edit thresholds' : 'Register service'
-  if (useSession().user.role !== 'ADMIN') return null
+  const session = useSession()
+  if (session.user.role !== 'ADMIN') return null
+  if (session.organisation && session.project === 'all')
+    return <p>Choose a project in the sidebar to manage monitoring.</p>
   return (
     <div className="actions">
       <button
@@ -365,7 +377,11 @@ export default function Reliability() {
             rows.length ? (
               rows.map((n) => (
                 <div key={n._id} className="row">
-                  <Link to={'/incidents/' + n.incidentId}>{n.title}</Link>
+                  <Link
+                    to={n.incidentId ? '/incidents/' + n.incidentId : '/team'}
+                  >
+                    {n.title}
+                  </Link>
                   <Time date={n.at} />
                   {!n.read && (
                     <button

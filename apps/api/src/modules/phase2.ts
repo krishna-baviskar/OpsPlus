@@ -1,3 +1,11 @@
+import { organisationRoutes } from './organisations.ts'
+import { mailer, type Message } from './auth/mail.ts'
+import { accountRoutes } from './auth/accounts.ts'
+import { tenantAuth, initTenancy } from './tenancy.ts'
+import { routeEvent } from './github/sync.ts'
+import { issueRoutes } from './github/issues.ts'
+import { githubApp, initGithub, repositoryRoutes } from './github/app.ts'
+import { initProjects, projectRoutes } from './projects.ts'
 import type { Connection } from 'mongoose'
 import { engine } from './monitoring/engine.ts'
 import { monitoringRoutes } from './monitoring/routes.ts'
@@ -9,39 +17,71 @@ import { incidentModels } from './incidents/model.ts'
 import { incidentRoutes } from './incidents/routes.ts'
 import { incidentService } from './incidents/service.ts'
 
-export async function phase2Routes(database: Connection, config: Config) {
+export async function phase2Routes(
+  database: Connection,
+  config: Config,
+  capture?: (message: Message) => void,
+) {
   if (!config.JWT_SECRET && !config.GITHUB_WEBHOOK_SECRET) return undefined
   const users = userModel(database)
   const models = incidentModels(database)
-  await Promise.all([
-    users.init(),
-    models.incidents.init(),
-    models.counters.init(),
-  ])
-  await models.counters.updateOne(
-    { _id: 'incidents' },
-    { $setOnInsert: { sequence: 0 } },
-    { upsert: true },
-  )
   const service = incidentService(models, users)
   const authentication = config.JWT_SECRET
     ? auth(users, config.JWT_SECRET)
     : undefined
   const jobs = engine(database, models, users)
   await jobs.init()
+  await initProjects(database)
+  await initTenancy(database)
+  await initGithub(database)
+  const workspace =
+    authentication &&
+    projectRoutes(
+      database,
+      users,
+      models,
+      tenantAuth(database, authentication.authenticate),
+    )
+  if (workspace && authentication) {
+    const mail = mailer(config, capture)
+    await users.init()
+    authentication.router.use(
+      accountRoutes(users, authentication.authenticate, mail, config),
+    )
+    workspace.router.use(
+      organisationRoutes(users, authentication.authenticate, config, mail),
+    )
+    workspace.router.use(
+      githubApp(
+        database,
+        config,
+        tenantAuth(database, authentication.authenticate),
+      ),
+    )
+    workspace.router.use(
+      '/projects/:slug',
+      repositoryRoutes(database, config),
+      issueRoutes(database, service),
+    )
+  }
   return {
     auth: authentication?.router,
-    monitoring: authentication
-      ? monitoringRoutes(jobs, authentication.authenticate)
+    projects: workspace?.router,
+    monitoring: workspace
+      ? monitoringRoutes(jobs, workspace.scoped)
       : undefined,
-    incidents: authentication
-      ? incidentRoutes(service, authentication.authenticate)
+    incidents: workspace
+      ? incidentRoutes(service, workspace.scoped)
       : undefined,
     github: config.GITHUB_WEBHOOK_SECRET
       ? githubRoutes(
           service,
           config.GITHUB_WEBHOOK_SECRET,
           config.GITHUB_REPOSITORY_IDS,
+          config.GITHUB_APP_ID
+            ? (event, data, id) =>
+                routeEvent(database, service, event, data, id)
+            : undefined,
         )
       : undefined,
   }

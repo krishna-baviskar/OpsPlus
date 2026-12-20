@@ -1,7 +1,14 @@
 import mongoose from 'mongoose'
+import { checkServerIdentity } from 'node:tls'
+import { requiresVerifiedMongoTls } from './tls.ts'
 
-export function openDatabase(uri: string) {
+export function openDatabase(uri: string, production = false) {
+  if (production && !requiresVerifiedMongoTls(uri))
+    throw new Error('Production MongoDB requires verified TLS.')
   return mongoose.createConnection(uri, {
+    ...(production
+      ? { tls: true, rejectUnauthorized: true, checkServerIdentity }
+      : {}),
     serverSelectionTimeoutMS: 4000,
     connectTimeoutMS: 4000,
     socketTimeoutMS: 4000,

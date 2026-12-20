@@ -1,0 +1,129 @@
+﻿.auth-links,
+.identity-links {
+  display: flex;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.auth-links {
+  position: absolute;
+  bottom: 78px;
+  font-size: 13px;
+  max-width: 100%;
+}
+.auth .account-flow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.auth .account-flow > p {
+  margin-bottom: 18px;
+}
+.auth .account-flow label {
+  margin-top: 14px;
+}
+.account-flow small,
+.account-flow [role='alert'],
+.identity-links,
+.account-flow > a {
+  display: block;
+  margin-top: 14px;
+}
+.identity-links {
+  display: flex;
+}
+.account-flow .inputIcon > input {
+  width: 100%;
+}
+.auth .account-flow > a {
+  margin-right: 18px;
+}
+.org-switch {
+  margin: 0 14px 10px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.org-switch select,
+.org-switch button {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.compact .rail .org-switch {
+  display: none;
+}
+.team-tools {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+.team-tools > * {
+  min-width: 0;
+}
+.team-list article {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: center;
+}
+.team-list article > * {
+  min-width: 0;
+}
+.collab-dialog {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.collab-dialog label {
+  display: grid;
+  gap: 6px;
+}
+.collab-dialog :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+.collab-dialog p {
+  overflow-wrap: anywhere;
+}
+.org-index {
+  display: grid;
+  gap: 10px;
+}
+.members-badge {
+  font-weight: 600;
+  color: var(--link);
+}
+.projects progress {
+  accent-color: var(--accent);
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .auth-links {
+    bottom: 45px;
+    font-size: 12px;
+    gap: 4px 12px;
+  }
+  .login .auth > .auth-links ~ a {
+    bottom: 10px;
+  }
+  .auth .account-flow {
+    padding: 18px;
+  }
+  .auth .account-flow h1 {
+    font-size: 26px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-flow,
+  .account-flow > label,
+  .account-flow h1,
+  .identity-links,
+  .collab-dialog {
+    animation: project-in var(--standard) var(--ease) both;
+  }
+  .account-flow > label:nth-of-type(2) {
+    animation-delay: 45ms;
+  }
+  .account-flow > label:nth-of-type(3) {
+    animation-delay: 90ms;
+  }
+}

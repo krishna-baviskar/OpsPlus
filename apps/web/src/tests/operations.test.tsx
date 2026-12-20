@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -14,6 +15,8 @@ import Create from '../pages/Create'
 import Dashboard from '../pages/Dashboard'
 import Explorer from '../pages/Explorer'
 import Detail from '../pages/Detail'
+import Shell from '../pages/Shell'
+import Reliability from '../pages/Reliability'
 const item = {
   _id: 'id',
   incidentNumber: 'OPS-000042',
@@ -30,6 +33,7 @@ const data = (value: unknown) => Response.json({ success: true, data: value })
 function mount(
   path: string,
   handler: (path: string, init: RequestInit) => Response | Promise<Response>,
+  client = new QueryClient(),
 ) {
   const fetcher = vi.fn(async (url: string, init: RequestInit) =>
     url.endsWith('assignees') ? data([]) : handler(url, init),
@@ -43,7 +47,7 @@ function mount(
     role: 'ADMIN' as const,
   }
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Context.Provider
           value={{ user, token: 'fixture', notify: vi.fn(), signOut: vi.fn() }}
@@ -54,6 +58,15 @@ function mount(
             <Route path="/verification" element={<Explorer />} />
             <Route path="/incidents/new" element={<Create />} />
             <Route path="/incidents/:id" element={<Detail />} />
+            <Route path="/reliability/:section" element={<Reliability />} />
+            <Route
+              path="/search-fixture"
+              element={
+                <Shell>
+                  <p>Search fixture</p>
+                </Shell>
+              }
+            />
           </Routes>
         </Context.Provider>
       </MemoryRouter>
@@ -61,9 +74,68 @@ function mount(
   )
   return fetcher
 }
+const dialogMethods = Object.getOwnPropertyDescriptors(
+  HTMLDialogElement.prototype,
+)
+function enableDialogFixture() {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false
+      },
+    },
+  })
+}
 afterEach(() => {
   cleanup()
+  for (const name of ['showModal', 'close'] as const) {
+    const descriptor = dialogMethods[name]
+    if (descriptor)
+      Object.defineProperty(HTMLDialogElement.prototype, name, descriptor)
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, name)
+  }
   vi.unstubAllGlobals()
+})
+
+it('refreshes notifications and invalidates the unread count without invalidating incident data', async () => {
+  const client = new QueryClient()
+  const unreadKey = ['workspace', 'me', '/notifications/unread-count']
+  const incidentKey = ['workspace', 'me', '/incidents/id']
+  client.setQueryData(unreadKey, { count: 1 })
+  client.setQueryData(incidentKey, item)
+  let read = false
+  mount(
+    '/reliability/notifications',
+    (_path, init) => {
+      if (init.method === 'PATCH') {
+        read = true
+        return data({ matchedCount: 1 })
+      }
+      return data([
+        {
+          _id: 'notice',
+          incidentId: 'id',
+          title: 'Incident resolved',
+          at: item.createdAt,
+          read,
+        },
+      ])
+    },
+    client,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark read' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull(),
+  )
+  expect(client.getQueryState(unreadKey)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(incidentKey)?.isInvalidated).toBe(false)
 })
 it('renders server totals, empty recent list and refreshes both dashboard queries', async () => {
   const calls = mount('/dashboard', (path) =>
@@ -158,4 +230,135 @@ it('validates creation, previews priority and preserves a rejected draft', async
   expect(screen.getByDisplayValue('Checkout')).toBeVisible()
   const sent = calls.mock.calls.find(([, init]) => init.method === 'POST')
   expect(JSON.parse(String(sent?.[1].body))).not.toHaveProperty('priority')
+})
+it('renders the server-provided return action without offering self-verification', async () => {
+  mount('/incidents/id', (path) =>
+    path.endsWith('/activity')
+      ? data([])
+      : data({
+          ...item,
+          resolvedBy: 'me',
+          allowedActions: { 'Return to investigation': 'IN_PROGRESS' },
+        }),
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Return to investigation' }),
+  ).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Review resolution' })).toBeNull()
+})
+
+it('retries incident details after a database outage and restores the available action', async () => {
+  let available = false
+  mount('/incidents/id', (path) => {
+    if (path.endsWith('/activity')) return data([])
+    if (!available) return Response.json({}, { status: 503 })
+    return data({
+      ...item,
+      allowedActions: { 'Review resolution': 'verification' },
+    })
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Database unavailable',
+  )
+  expect(screen.queryByRole('button', { name: 'Review resolution' })).toBeNull()
+  available = true
+  fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+  expect(
+    await screen.findByRole('button', { name: 'Review resolution' }),
+  ).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('keeps a conflicting note through a failed refresh and retries only after explicit confirmation', async () => {
+  enableDialogFixture()
+  let attempts = 0
+  let recovered = false
+  const calls = mount('/incidents/id', (path, init) => {
+    if (path.endsWith('/activity')) return data([])
+    if (init.method === 'POST') {
+      attempts++
+      return attempts === 1
+        ? Response.json(
+            { error: { code: 'VERSION_CONFLICT', message: 'Record changed' } },
+            { status: 409 },
+          )
+        : data({ ...item, version: 4 })
+    }
+    if (attempts && !recovered) return Response.json({}, { status: 503 })
+    return data({
+      ...item,
+      version: recovered ? 3 : 2,
+      allowedActions: { 'Add work note': 'notes' },
+    })
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Add work note' }))
+  fireEvent.change(screen.getByLabelText('Private work note'), {
+    target: { value: 'Keep this note' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await screen.findByText(/Database unavailable/)
+  expect(screen.getByDisplayValue('Keep this note')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  expect(
+    screen.queryByRole('button', { name: 'Use latest version' }),
+  ).toBeNull()
+  recovered = true
+  fireEvent.click(screen.getAllByRole('button', { name: /retry/i }).at(-1)!)
+  const confirm = await screen.findByRole('button', {
+    name: 'Use latest version',
+  })
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  expect(attempts).toBe(1)
+  fireEvent.click(confirm)
+  expect(attempts).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(attempts).toBe(2))
+  const posts = calls.mock.calls.filter(([, init]) => init.method === 'POST')
+  expect(JSON.parse(String(posts[1]?.[1].body))).toEqual({
+    expectedVersion: 3,
+    text: 'Keep this note',
+  })
+})
+
+it('keeps keyboard focus and navigates after the search results shrink', async () => {
+  enableDialogFixture()
+  vi.stubGlobal('scrollTo', vi.fn())
+  const client = new QueryClient()
+  const items = [
+    { ...item, _id: 'id' },
+    { ...item, _id: 'second' },
+    { ...item, _id: 'third' },
+  ]
+  mount(
+    '/search-fixture',
+    (path) =>
+      path.includes('search=')
+        ? data({ items })
+        : path.endsWith('/activity')
+          ? data([])
+          : path.endsWith('/unread-count')
+            ? data({ count: 0 })
+            : data(item),
+    client,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Search incidents' }))
+  const search = screen.getByRole('combobox', { name: 'Incident search' })
+  fireEvent.change(search, { target: { value: 'checkout' } })
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(3))
+  fireEvent.keyDown(search, { key: 'ArrowUp' })
+  expect(search).toHaveAttribute('aria-activedescendant', 'third')
+  act(() =>
+    client.setQueryData(
+      ['workspace', 'me', '/incidents?pageSize=7&search=checkout'],
+      { items: [items[0]] },
+    ),
+  )
+  await waitFor(() =>
+    expect(search).toHaveAttribute('aria-activedescendant', 'id'),
+  )
+  expect(search).toHaveFocus()
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(
+    await screen.findByRole('heading', { name: item.shortDescription }),
+  ).toBeVisible()
 })

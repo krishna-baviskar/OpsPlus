@@ -1,3 +1,4 @@
+import { context } from './modules/projects.ts'
 import { randomUUID } from 'node:crypto'
 import express from 'express'
 import type { ErrorRequestHandler } from 'express'
@@ -47,6 +48,10 @@ export function createApp({ config, logger, isReady, modules }: Dependencies) {
   app.use(express.json({ limit: '32kb', inflate: false }))
   app.use('/api', healthRoutes(isReady, config.NODE_ENV))
   if (modules?.auth) app.use('/api/auth', modules.auth)
+  app.use('/api', (_, __, next) =>
+    context.run({ ids: ['default', null], selected: 'default' }, next),
+  )
+  if (modules?.projects) app.use('/api', modules.projects)
   if (modules?.monitoring) app.use('/api', modules.monitoring)
   if (modules?.incidents) app.use('/api/incidents', modules.incidents)
   app.use((_request, response) => {

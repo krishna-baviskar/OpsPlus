@@ -366,27 +366,28 @@ export default function Systems() {
         id="quality"
         kicker="Engineering quality"
         title="What the local checks covered."
-        intro="All 111 tests in this UI release passed locally. Select a category to explore the checks."
+        intro="The landing-page test run passed 134 tests locally. The earlier release report recorded 122 on rerun and 86.84% API line coverage. Coverage was not remeasured."
       >
         <Switcher
           label="Release test category"
-          options={['57 API unit', '25 React', '29 MongoDB integration']}
+          options={['72 API unit', '30 React', '32 MongoDB integration']}
         >
           {(i) => (
             <p>
               {
                 [
-                  'Authentication, authorization, lifecycle decisions, SLA boundaries, monitoring rules and production configuration.',
-                  'Sign-in, role controls, incident operations, frontend error recovery and public simulations.',
-                  'Concurrent writes, webhook deduplication, incident correlation and notification consistency.',
+                  'Authentication, authorization, lifecycle decisions, SLA boundaries, retry delays and production configuration.',
+                  'Sign-in, role controls, incident operations, frontend error recovery and public simulations. The earlier release baseline included 18 React tests.',
+                  'Concurrent writes, webhook deduplication, worker recovery and notification consistency. The earlier release run timed out in a login rate-limit test. All 32 passed on rerun.',
                 ][i]
               }
             </p>
           )}
         </Switcher>
         <small>
-          These checks ran locally. Hosted CI and production deployment are
-          tracked separately.
+          Lint, types, both builds and a local Chrome journey passed in that
+          report. Hosted CI for this candidate and production verification
+          remain unconfirmed.
         </small>
       </Panel>
     </>

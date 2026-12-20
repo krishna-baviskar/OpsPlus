@@ -1,4 +1,5 @@
-import { it, expect } from 'vitest'
+import { it, expect, vi } from 'vitest'
+import { Types } from 'mongoose'
 import express from 'express'
 import request from 'supertest'
 import { monitoringRoutes } from '../../src/modules/monitoring/routes.ts'
@@ -8,6 +9,7 @@ import { isolatedUri } from '../fixtures/isolated-uri.ts'
 import { engine } from '../../src/modules/monitoring/engine.ts'
 import { incidentModels } from '../../src/modules/incidents/model.ts'
 import { userModel } from '../../src/modules/auth/user.ts'
+import { incidentService } from '../../src/modules/incidents/service.ts'
 it('fences stale claims, recovers pending work and deduplicates outages and SLA alerts', async () => {
   const url = new URL(isolatedUri())
   const database = 'opsplus_test_worker_' + randomUUID().replaceAll('-', '')
@@ -62,6 +64,36 @@ it('fences stale claims, recovers pending work and deduplicates outages and SLA 
       expectedStatusCodes: [200],
       next: new Date(),
     })
+    const enabledService = (await jobs.services.findOne())!
+    const scheduled = await jobs.changeSchedule(
+      enabledService._id,
+      'check',
+      'admin',
+    )
+    expect(scheduled.matchedCount).toBe(1)
+    const repeated = await jobs.changeSchedule(
+      enabledService._id,
+      'check',
+      'admin',
+    )
+    expect(repeated.matchedCount).toBe(0)
+    const manualAt = (await jobs.services.findOne({ _id: enabledService._id }))!
+      .manualAt!
+    const now = vi.spyOn(Date, 'now')
+    try {
+      now.mockReturnValue(+manualAt + 30000)
+      expect(
+        (await jobs.changeSchedule(enabledService._id, 'check', 'admin'))
+          .matchedCount,
+      ).toBe(0)
+      now.mockReturnValue(+manualAt + 30001)
+      expect(
+        (await jobs.changeSchedule(enabledService._id, 'check', 'admin'))
+          .matchedCount,
+      ).toBe(1)
+    } finally {
+      now.mockRestore()
+    }
     const fail = async () => ({
       kind: 'TIMEOUT',
       latencyMs: 100,
@@ -89,6 +121,52 @@ it('fences stale claims, recovers pending work and deduplicates outages and SLA 
     )
     for (let i = 0; i < 4; i++) await jobs.reconcile()
     expect(await jobs.notices.countDocuments()).toBe(3)
+    const originalNotices = await jobs.notices.find().sort({ key: 1 }).toArray()
+    const notice = originalNotices[0]!
+    const notification = '/api/notifications/' + notice._id
+    await request(app)
+      .patch(notification + '/read')
+      .expect(404)
+    await request(app).post('/api/notifications/read-all').expect(200)
+    expect(await jobs.notices.find().sort({ key: 1 }).toArray()).toEqual(
+      originalNotices,
+    )
+    const recipient = express()
+    recipient.use(
+      '/api',
+      monitoringRoutes(jobs, async () => ({
+        id: notice.user,
+        name: 'Recipient',
+        role: 'ADMIN',
+        email: 'admin@example.com',
+        isActive: true,
+      })),
+    )
+    await Promise.all([
+      request(recipient)
+        .patch(notification + '/read')
+        .expect(200),
+      request(recipient).post('/api/notifications/read-all').expect(200),
+    ])
+    await jobs.incidents.updateOne(
+      { _id: incident._id },
+      { $unset: { notifiedVersion: '' } },
+    )
+    await restart.reconcile()
+    expect(await jobs.notices.countDocuments()).toBe(3)
+    expect(await jobs.notices.countDocuments({ read: true })).toBe(3)
+    const notices = await jobs.notices.find().sort({ key: 1 }).toArray()
+    expect(notices).toEqual(originalNotices.map((n) => ({ ...n, read: true })))
+    const withSla = await models.incidents
+      .findById(incident._id)
+      .select('+activity')
+      .orFail()
+    expect(
+      withSla.activity
+        .filter((entry) => entry.action.endsWith('_BREACHED'))
+        .map((entry) => entry.eventId)
+        .sort(),
+    ).toEqual(['Resolution_BREACHED', 'Response_BREACHED'])
     for (let i = 0; i < 2; i++) {
       await jobs.services.updateOne({}, { $set: { next: new Date() } })
       await jobs.check(async () => ({
@@ -97,7 +175,62 @@ it('fences stale claims, recovers pending work and deduplicates outages and SLA 
         ok: true,
         statusCode: 200,
       }))
-      await jobs.drain()
+      if (i === 1) {
+        const update = models.incidents.updateOne.bind(models.incidents)
+        const conflict = vi
+          .spyOn(models.incidents, 'updateOne')
+          .mockImplementationOnce(() =>
+            update({ _id: new Types.ObjectId() }, { $inc: { version: 1 } }),
+          )
+        try {
+          await jobs.drain()
+          expect((await jobs.services.findOne())?.pending).toBeDefined()
+        } finally {
+          conflict.mockRestore()
+        }
+        const admin = await users.findOne({ role: 'ADMIN' }).orFail()
+        const service = incidentService(models, users)
+        const actor = {
+          id: admin.id,
+          name: admin.name,
+          email: admin.email,
+          role: 'ADMIN' as const,
+          isActive: true,
+        }
+        const before = await models.incidents.findById(incident._id).orFail()
+        // Interleave a genuine human note between the worker read and its fenced append.
+        const humanWrite = vi
+          .spyOn(models.incidents, 'updateOne')
+          .mockImplementationOnce(
+            (filter, change, options) =>
+              service
+                .addNote(actor, incident.id, {
+                  expectedVersion: before.version,
+                  text: 'Confirmed checkout recovery.',
+                })
+                .then(() => update(filter, change, options)) as ReturnType<
+                typeof update
+              >,
+          )
+        try {
+          await restart.drain()
+          expect((await jobs.services.findOne())?.pending).toBeDefined()
+        } finally {
+          humanWrite.mockRestore()
+        }
+        await restart.drain()
+        const after = await models.incidents
+          .findById(incident._id)
+          .select('+activity')
+          .orFail()
+        expect(after.version).toBe(before.version + 2)
+        expect(after.activity.slice(-2).map((entry) => entry.action)).toEqual([
+          'WORK_NOTE_ADDED',
+          'SERVICE_RECOVERED',
+        ])
+        expect((await jobs.services.findOne())?.pending).toBeUndefined()
+        await restart.drain()
+      } else await jobs.drain()
     }
     expect((await jobs.services.findOne())?.health).toBe('HEALTHY')
     expect((await jobs.incidents.findOne())?.status).toBe('NEW')
@@ -106,6 +239,73 @@ it('fences stale claims, recovers pending work and deduplicates outages and SLA 
         'activity.action': 'SERVICE_RECOVERED',
       }),
     ).toBe(1)
+    const current = await jobs.incidents
+      .findById(incident._id)
+      .select('+activity')
+      .orFail()
+    const recovery = current.activity.find(
+      (entry) => entry.action === 'SERVICE_RECOVERED',
+    )!
+    const stored = (await jobs.services.findOne())!.last!
+    const serviceId = (await jobs.services.findOne())!._id
+    const replay = { ...stored, changed: true }
+    // Replaying a committed event must acknowledge without appending a duplicate.
+    await jobs.services.updateOne(
+      { _id: serviceId },
+      { $set: { pending: replay } },
+    )
+    await restart.drain()
+    expect((await jobs.services.findOne())?.pending).toBeUndefined()
+    expect(
+      (
+        await jobs.incidents.findById(incident._id).select('+activity')
+      )?.activity.filter((a) => a.eventId === recovery.eventId),
+    ).toHaveLength(1)
+    // Replay the recovery ID so the history upsert remains idempotent.
+    const pending = replay
+    await jobs.incidents.updateOne(
+      { _id: incident._id },
+      {
+        $set: {
+          activity: Array.from({ length: 179 }, (_, i) => ({
+            ...recovery,
+            eventId: 'capacity-' + i,
+          })),
+        },
+      },
+    )
+    await jobs.services.updateOne({ _id: serviceId }, { $set: { pending } })
+    await restart.drain()
+    expect((await jobs.services.findOne())?.pending).toBeUndefined()
+    expect(
+      (await jobs.incidents.findById(incident._id).select('+activity'))
+        ?.activity,
+    ).toHaveLength(179)
+    await jobs.incidents.updateOne(
+      { _id: incident._id },
+      { $set: { activity: [] } },
+    )
+    await jobs.services.updateOne({ _id: serviceId }, { $set: { pending } })
+    const update = models.incidents.updateOne.bind(models.incidents)
+    const close = vi
+      .spyOn(models.incidents, 'updateOne')
+      .mockImplementationOnce(
+        () =>
+          update(
+            { _id: incident._id },
+            { $set: { status: 'CLOSED' }, $inc: { version: 1 } },
+          ).then(() => ({ modifiedCount: 0 })) as ReturnType<typeof update>,
+      )
+    try {
+      await restart.drain()
+    } finally {
+      close.mockRestore()
+    }
+    expect((await jobs.services.findOne())?.pending).toBeUndefined()
+    expect(
+      (await jobs.incidents.findById(incident._id).select('+activity'))
+        ?.activity,
+    ).toHaveLength(0)
     const template = await jobs.services.findOne({}, { projection: { _id: 0 } })
     if (!template) throw new Error('Missing service fixture')
     await jobs.services.updateMany({}, { $set: { enabled: false } })

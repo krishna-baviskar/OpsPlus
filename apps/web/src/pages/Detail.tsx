@@ -6,61 +6,33 @@ import {
   useSession,
   usePeople,
   useData,
-  review,
-  write,
   request,
   pretty,
   Failure,
   type Incident,
   type Activity,
-  type User,
 } from '../services/workspace'
-export function actions(item: Incident, user: User) {
-  const admin = user.role === 'ADMIN'
-  const engineer =
-    admin ||
-    (user.role === 'ENGINEER' &&
-      (!item.assignedTo || item.assignedTo === user.id))
-  const allowed: Record<string, string> = {}
-  if (engineer && item.status === 'NEW')
-    allowed['Start investigation'] = 'IN_PROGRESS'
-  if (admin && item.status === 'NEW') allowed['Cancel incident'] = 'CANCELED'
-  if (engineer && item.status === 'IN_PROGRESS') {
-    allowed['Resolve incident'] = 'RESOLVED'
-    allowed['Put on hold'] = 'ON_HOLD'
-  }
-  if (engineer && item.status === 'ON_HOLD')
-    allowed['Resume investigation'] = 'IN_PROGRESS'
-  if (
-    review(user) &&
-    item.status === 'RESOLVED' &&
-    item.resolvedBy !== user.id
-  ) {
-    allowed['Review resolution'] = 'verification'
-    allowed['Return to investigation'] = 'IN_PROGRESS'
-  }
-  if (review(user) && item.status === 'VERIFIED')
-    allowed['Close incident'] = 'CLOSED'
-  if (admin && item.status === 'CLOSED')
-    allowed['Reopen incident'] = 'IN_PROGRESS'
-  if (engineer) allowed['Edit assignment'] = 'assignment'
-  if (write(user)) allowed['Add work note'] = 'notes'
-  return allowed
-}
 function Editor({
   action,
   item,
+  refreshError,
+  refreshing,
+  refresh,
   close,
 }: {
   action: string
   item: Incident
+  refreshError: Error | null
+  refreshing: boolean
+  refresh: () => void
   close: () => void
 }) {
   const session = useSession(),
     people = usePeople(),
     cache = useQueryClient()
   const [version, setVersion] = useState(item.version)
-  const target = actions(item, session.user)[action]
+  const [conflicted, setConflicted] = useState(false)
+  const target = item.allowedActions?.[action]
   const path = ['verification', 'assignment', 'notes'].includes(target || '')
     ? target
     : 'transitions'
@@ -87,23 +59,22 @@ function Editor({
         path === 'assignment' ? 'PATCH' : 'POST',
       )
     },
-    onSuccess: (updated) => {
-      cache.setQueryData(
-        ['workspace', session.user.id, '/incidents/' + item._id],
-        updated,
-      )
-      void cache.invalidateQueries({ queryKey: ['workspace'] })
+    onSuccess: async (updated) => {
+      await cache.invalidateQueries({ queryKey: ['workspace'] })
       session.notify(
         updated.incidentNumber + ' saved · ' + pretty(updated.status),
       )
       close()
     },
     onError: (error) => {
-      if (error instanceof Failure && error.code === 'VERSION_CONFLICT')
-        void cache.invalidateQueries({ queryKey: ['workspace'] })
+      if (error instanceof Failure && error.code === 'VERSION_CONFLICT') {
+        setConflicted(true)
+        refresh()
+      }
     },
   })
   const changed = version !== item.version
+  const stale = !!refreshError || refreshing
   const text = (name: string, label: string, optional = false, max = 2000) => (
     <label>
       {label}
@@ -116,7 +87,7 @@ function Editor({
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
-          if (target && !changed && !save.isPending)
+          if (target && !changed && !conflicted && !stale && !save.isPending)
             save.mutate(new FormData(e.currentTarget))
         }}
       >
@@ -217,28 +188,51 @@ function Editor({
           </>
         )}
         {save.error && <Alert error={save.error} />}
+        {refreshError && (
+          <Alert
+            error={
+              new Error(
+                'Showing cached incident details. ' + refreshError.message,
+              )
+            }
+            retry={refresh}
+          />
+        )}
+        {conflicted && !changed && !stale && (
+          <Alert
+            error={
+              new Error(
+                'The latest version is not available yet. Refresh before submitting.',
+              )
+            }
+            retry={refresh}
+          />
+        )}
         {changed && (
           <div role="alert">
             Record changed. Current status is {pretty(item.status)}.{' '}
-            {target ? (
+            {target && !stale ? (
               <button
                 type="button"
                 onClick={() => {
                   setVersion(item.version)
+                  setConflicted(false)
                   save.reset()
                 }}
               >
                 Use latest version
               </button>
-            ) : (
+            ) : !target && !stale ? (
               'This action is no longer available. Copy your draft before closing.'
-            )}
+            ) : null}
           </div>
         )}
         <button
           disabled={
             !target ||
             changed ||
+            conflicted ||
+            stale ||
             save.isPending ||
             (path === 'assignment' && !people.data)
           }
@@ -259,7 +253,8 @@ export default function Detail() {
   const history = useData<Activity[]>('/incidents/' + id + '/activity', visible)
   const [action, edit] = useState(''),
     [notes, filter] = useState(false)
-  if (record.error) return <Alert error={record.error} retry={record.refetch} />
+  if (record.error && !record.data)
+    return <Alert error={record.error} retry={record.refetch} />
   if (!record.data) return <Loading />
   const item = record.data,
     github = item.github
@@ -286,18 +281,38 @@ export default function Detail() {
         )}
       </div>
       <h1>{item.shortDescription}</h1>
+      {record.error && !action && (
+        <Alert
+          error={
+            new Error(
+              'Showing cached incident details. ' + record.error.message,
+            )
+          }
+          retry={record.refetch}
+        />
+      )}
       <div className="actions">
-        {Object.keys(actions(item, user)).map((label, i) => (
+        {Object.keys(item.allowedActions ?? {}).map((label, i) => (
           <button
             className={i === 0 ? 'primary' : ''}
             key={label}
+            disabled={!!record.error || record.isFetching}
             onClick={() => edit(label)}
           >
             {label}
           </button>
         ))}
       </div>
-      {action && <Editor action={action} item={item} close={() => edit('')} />}
+      {action && (
+        <Editor
+          action={action}
+          item={item}
+          refreshError={record.error}
+          refreshing={record.isFetching}
+          refresh={() => void record.refetch()}
+          close={() => edit('')}
+        />
+      )}
       <div className="split">
         <div>
           <section className="panel">

@@ -8,12 +8,29 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Navigate, Route, Routes, useLocation, Link } from 'react-router'
+import {
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  useNavigationType,
+  useLocation,
+  Link,
+} from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Context, write, review, type User } from './services/workspace'
+import {
+  Team,
+  OrganisationSettings,
+  OrganisationSummary,
+  Account,
+} from './pages/Team'
+import OrganisationGate from './pages/OrganisationGate'
+import Identity from './pages/Identity'
+import { write, review, type User } from './services/workspace'
 import { Loading } from './components/ui/Kit'
 import { Foundation } from './pages/Foundation'
 import Login from './pages/Login'
+import Projects, { ProjectSummary } from './pages/Projects'
 import Shell from './pages/Shell'
 const Reliability = lazy(() => import('./pages/Reliability'))
 const Landing = lazy(() => import('./landing/Landing'))
@@ -92,6 +109,36 @@ export function App() {
     }
   }, [toast])
   const location = useLocation()
+  const navigate = useNavigate()
+  const [last, save] = useState('all')
+  const chosen = new URLSearchParams(location.hash.slice(1)).get('p')
+  const historyAction = useNavigationType()
+  const project =
+    chosen && /^[a-z0-9-]{1,48}$/.test(chosen)
+      ? chosen
+      : historyAction === 'POP'
+        ? 'all'
+        : last
+  useEffect(() => {
+    if (!auth) {
+      save('all')
+      return
+    }
+    if (chosen || historyAction === 'POP') save(project)
+    else if (project !== 'all')
+      navigate(
+        { ...location, hash: '#p=' + project },
+        { replace: true, state: location.state },
+      )
+  }, [auth, chosen, location, navigate, project, historyAction])
+  const destination =
+    typeof location.state?.from === 'string' &&
+    /^\/(?:dashboard|incidents|projects|team|organisation|my-work|verification|settings|reliability|system|integrations)(?:[/?#]|$)/.test(
+      location.state.from,
+    ) &&
+    !location.state.from.includes('\\')
+      ? location.state.from
+      : undefined
   const home = auth ? '/dashboard' : '/login'
   const login = <Login expired={expired} signedIn={set} />
   return (
@@ -103,89 +150,116 @@ export function App() {
             path="/login"
             element={
               auth ? (
-                <Navigate
-                  replace
-                  to={
-                    signedOut ? home : (location.state?.from as string) || home
-                  }
-                />
+                <Navigate replace to={signedOut ? home : destination || home} />
               ) : (
                 login
               )
             }
           />
+          {[
+            'register',
+            'verify-email',
+            'forgot-password',
+            'reset-password',
+            'resend-verification',
+            'invite',
+          ].map((path) => (
+            <Route
+              key={path}
+              path={'/' + path}
+              element={
+                <Identity
+                  key={path + location.hash}
+                  session={auth ? { ...auth, signOut, notify } : undefined}
+                />
+              }
+            />
+          ))}
           {!auth && <Route path="/system/status" element={<PublicStatus />} />}
           {auth ? (
             <Route
               path="/*"
               element={
-                <Context.Provider value={{ ...auth, signOut, notify }}>
-                  <Shell>
-                    <Suspense fallback={<Loading />}>
-                      <Routes>
-                        <Route path="/dashboard" element={<Dashboard />} />
-                        <Route
-                          path="/reliability/:section/:id?"
-                          element={<Reliability />}
-                        />
-                        {['/incidents', '/my-work', '/integrations/github'].map(
-                          (path) => (
+                <OrganisationGate
+                  session={{ ...auth, signOut, notify, project }}
+                >
+                  {(user) => (
+                    <Shell>
+                      <Suspense fallback={<Loading />}>
+                        <Routes>
+                          <Route
+                            path="/projects/:section?"
+                            element={<Projects />}
+                          />
+                          <Route
+                            path="/dashboard"
+                            element={
+                              <>
+                                <OrganisationSummary />
+                                <ProjectSummary />
+                                <Dashboard />
+                              </>
+                            }
+                          />
+                          <Route
+                            path="/reliability/:section/:id?"
+                            element={<Reliability />}
+                          />
+                          {[
+                            '/incidents',
+                            '/my-work',
+                            '/integrations/github',
+                          ].map((path) => (
                             <Route
                               key={path}
                               path={path}
                               element={<Explorer />}
                             />
-                          ),
-                        )}
-                        <Route
-                          path="/verification"
-                          element={
-                            review(auth.user) ? <Explorer /> : <Denied />
-                          }
-                        />
-                        <Route
-                          path="/incidents/new"
-                          element={write(auth.user) ? <Create /> : <Denied />}
-                        />
-                        <Route
-                          path="/incidents/:id"
-                          element={<Detail key={location.pathname} />}
-                        />
-                        <Route path="/system/status" element={<Foundation />} />
-                        <Route
-                          path="/settings/profile"
-                          element={
-                            <section className="panel">
-                              <h1>{auth.user.name}</h1>
-                              <p>{auth.user.email}</p>
-                              <p>
-                                {auth.user.role} ·{' '}
-                                {auth.user.isActive ? 'Active' : 'Inactive'}
-                              </p>
-                              <button onClick={() => signOut()}>
-                                Sign out
-                              </button>
-                            </section>
-                          }
-                        />
-                        <Route
-                          path="*"
-                          element={
-                            <>
-                              <h1>Page not found</h1>
-                              <Link to="/dashboard">Dashboard</Link>
-                            </>
-                          }
-                        />
-                      </Routes>
-                    </Suspense>
-                    {toast && (
-                      <button className="toast" onClick={() => notify('')}>
-                        <span role="status">{toast}</span> ×
-                      </button>
-                    )}
-                  </Shell>
-                </Context.Provider>
+                          ))}
+                          <Route
+                            path="/verification"
+                            element={review(user) ? <Explorer /> : <Denied />}
+                          />
+                          <Route
+                            path="/incidents/new"
+                            element={write(user) ? <Create /> : <Denied />}
+                          />
+                          <Route
+                            path="/incidents/:id"
+                            element={<Detail key={location.pathname} />}
+                          />
+                          <Route
+                            path="/system/status"
+                            element={<Foundation />}
+                          />
+                          <Route
+                            path="/settings/profile"
+                            element={<Account />}
+                          />
+                          <Route path="/team" element={<Team />} />
+                          <Route
+                            path="/organisation"
+                            element={<OrganisationSettings />}
+                          />
+                          <Route
+                            path="*"
+                            element={
+                              <>
+                                <h1>Page not found</h1>
+                                <Link to="/dashboard">Dashboard</Link>
+                              </>
+                            }
+                          />
+                        </Routes>
+                      </Suspense>
+                      {toast && (
+                        <button className="toast" onClick={() => notify('')}>
+                          <span role="status">{toast}</span> ×
+                        </button>
+                      )}
+                    </Shell>
+                  )}
+                </OrganisationGate>
               }
             />
           ) : (
@@ -195,7 +269,9 @@ export function App() {
                 <Navigate
                   replace
                   to="/login"
-                  state={{ from: location.pathname + location.search }}
+                  state={{
+                    from: location.pathname + location.search + location.hash,
+                  }}
                 />
               }
             />

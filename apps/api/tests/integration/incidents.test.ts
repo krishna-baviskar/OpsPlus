@@ -1,9 +1,14 @@
-import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import {
+  generateKeyPairSync,
+  createHmac,
+  randomBytes,
+  randomUUID,
+} from 'node:crypto'
 import { SignJWT } from 'jose'
 import { Types } from 'mongoose'
 import pino from 'pino'
 import supertest from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../src/app.ts'
 import { readConfig } from '../../src/config/env.ts'
 import { databaseReady, openDatabase } from '../../src/database/mongoose.ts'
@@ -24,6 +29,15 @@ const config = readConfig({
   JWT_SECRET: jwtSecret,
   GITHUB_WEBHOOK_SECRET: webhookSecret,
   GITHUB_REPOSITORY_IDS: '123, 456',
+  GITHUB_APP_ID: '888',
+  GITHUB_APP_SLUG: 'fixture',
+  GITHUB_CLIENT_ID: 'fixture',
+  GITHUB_CLIENT_SECRET: randomUUID(),
+  GITHUB_APP_PRIVATE_KEY: generateKeyPairSync('rsa', { modulusLength: 2048 })
+    .privateKey.export({ type: 'pkcs8', format: 'pem' })
+    .toString(),
+  GITHUB_CALLBACK_URL:
+    'https://ops.example.test/api/integrations/github/callback',
 })
 const people = {
   admin: {
@@ -131,7 +145,19 @@ afterAll(async () => {
   if (!connection) return
   try {
     if (connection.db?.databaseName === dbName) {
-      for (const name of ['users', 'incidents', 'incidentcounters']) {
+      for (const name of [
+        'users',
+        'incidents',
+        'incidentcounters',
+        'githubIssues',
+        'githubGrants',
+        'repositories',
+        'projects',
+        'monitors',
+        'notifications',
+        'checks',
+        'syncHistory',
+      ]) {
         const existing = await connection.db.listCollections({ name }).hasNext()
         if (existing) await connection.db.dropCollection(name)
       }
@@ -330,6 +356,64 @@ describe('authentication and manual incidents', () => {
     expect(viewer.body.data).not.toHaveProperty('activity')
     expect(viewer.text).not.toContain('Checked the service logs.')
   })
+
+  it('keeps one assignment and one audit entry when administrators submit conflicting assignments', async () => {
+    const { body } = await create().expect(201)
+    const id = body.data._id
+    const collection = connection.model('Incident').collection
+    const find = collection.findOne.bind(collection)
+    const versions: unknown[] = []
+    let release = () => {}
+    let timedOut = false
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const timer = setTimeout(() => {
+      timedOut = true
+      release()
+    }, 2000)
+    const reads = vi
+      .spyOn(collection, 'findOne')
+      .mockImplementation(async (...args) => {
+        const row = await find(...args)
+        if (String(args[0]?._id) === id && versions.length < 2) {
+          versions.push(row?.version)
+          if (versions.length === 2) release()
+          await gate
+        }
+        return row
+      })
+    const results = await Promise.all(
+      ['platform', 'support'].map((assignmentGroup) =>
+        mutate(
+          id,
+          'patch',
+          'assignment',
+          { expectedVersion: 0, assignmentGroup },
+          'admin',
+        ),
+      ),
+    ).finally(() => {
+      clearTimeout(timer)
+      reads.mockRestore()
+    })
+    expect(timedOut).toBe(false)
+    expect(versions).toEqual([0, 0])
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409])
+    const winner = results.find((r) => r.status === 200)!.body.data
+    const persisted = await get(incidents + '/' + id).expect(200)
+    expect(persisted.body.data).toMatchObject({
+      version: 1,
+      assignmentGroup: winner.assignmentGroup,
+    })
+    const activity = await get(incidents + '/' + id + '/activity').expect(200)
+    expect(
+      activity.body.data.map((entry: { action: string }) => entry.action),
+    ).toEqual(['MANUAL_CREATED', 'ASSIGNED'])
+    expect(activity.body.data[1].details.assignmentGroup).toBe(
+      winner.assignmentGroup,
+    )
+  })
 })
 
 const webhook = '/api/webhooks/github'
@@ -509,6 +593,37 @@ describe('GitHub ingestion', () => {
 })
 
 describe('lifecycle and verification', () => {
+  it('advertises the resolving administrator’s return action while blocking self-verification', async () => {
+    const { body } = await create().expect(201)
+    const id = body.data._id
+    await move(id, 'IN_PROGRESS', 0, {}, 'admin').expect(200)
+    await move(id, 'RESOLVED', 1, resolution, 'admin').expect(200)
+    const detail = await get(incidents + '/' + id, 'admin').expect(200)
+    expect(detail.body.data.allowedActions).toHaveProperty(
+      'Return to investigation',
+      'IN_PROGRESS',
+    )
+    expect(detail.body.data.allowedActions).not.toHaveProperty(
+      'Review resolution',
+    )
+    const viewer = await get(incidents + '/' + id, 'viewer').expect(200)
+    expect(viewer.body.data.allowedActions).toEqual({})
+    await mutate(
+      id,
+      'post',
+      'verification',
+      { ...evidence, expectedVersion: 2 },
+      'admin',
+    ).expect(403)
+    await move(id, 'IN_PROGRESS', 2, {}, 'admin').expect(422)
+    await move(
+      id,
+      'IN_PROGRESS',
+      2,
+      { reason: 'Recheck the resolution' },
+      'admin',
+    ).expect(200)
+  })
   it('requires investigation, hold notes, resolution details and independent evidence before closure', async () => {
     const {
       body: {
@@ -570,6 +685,25 @@ describe('lifecycle and verification', () => {
       timestamp: string
       details?: object
     }[]
+    const reopenedSla = await get(incidents + '/' + id + '/sla').expect(200)
+    expect(reopenedSla.body.data[0].clocks[1]).toMatchObject({
+      finished: true,
+      state: 'MET',
+    })
+    await move(id, 'RESOLVED', 7, {
+      ...resolution,
+      resolutionNotes: 'Fixed recurrence.',
+    }).expect(200)
+    const resolvedAgain = await get(incidents + '/' + id + '/activity').expect(
+      200,
+    )
+    const resolutions = resolvedAgain.body.data.filter(
+      (entry: { action: string }) => entry.action === 'RESOLVED',
+    )
+    expect(resolutions).toHaveLength(2)
+    expect(resolutions[0]).toEqual(
+      history.find((entry) => entry.action === 'RESOLVED'),
+    )
     expect(history.map((entry) => entry.timestamp)).toEqual(
       history.map((entry) => entry.timestamp).sort(),
     )
@@ -781,4 +915,404 @@ describe('retrieval and service health', () => {
       await isolatedConnection.destroy()
     }
   })
+})
+it('isolates project incidents, monitoring and notifications and safely migrates legacy rows', async () => {
+  const admin = { Authorization: bearer('admin') },
+    engineer = { Authorization: bearer('engineer') }
+  for (const slug of ['ultron', 'evenity']) {
+    const data = {
+      slug,
+      name: slug,
+      members:
+        slug === 'ultron'
+          ? [{ id: String(people.engineer._id), role: 'ENGINEER' }]
+          : [],
+    }
+    await api.post('/api/projects').set(engineer).send(data).expect(403)
+    await api.post('/api/projects').set(admin).send(data).expect(201)
+    await api.post('/api/projects').set(admin).send(data).expect(409)
+  }
+  const u = { ...engineer, 'X-Project': 'ultron' }
+  const id = (await api.post(incidents).set(u).send(manual).expect(201)).body
+    .data._id
+  await api
+    .get(incidents + '/' + id)
+    .set({ ...admin, 'X-Project': 'evenity' })
+    .expect(404)
+  await api
+    .get(incidents)
+    .set({ ...engineer, 'X-Project': 'evenity' })
+    .expect(404)
+  expect((await api.get(incidents + '/stats').set(u)).body.data.total).toBe(1)
+  const db = connection.db!
+  const monitor = await db
+    .collection('monitors')
+    .insertOne({ projectId: 'evenity', health: 'DOWN' })
+  await api
+    .get('/api/monitoring/services/' + monitor.insertedId + '/history')
+    .set(u)
+    .expect(404)
+  await db.collection('notifications').insertOne({
+    projectId: 'evenity',
+    key: 'notice',
+    user: String(people.engineer._id),
+    read: false,
+  })
+  expect((await api.get('/api/notifications').set(engineer)).body.data).toEqual(
+    [],
+  )
+  const { migrate } = await import('../../src/migrate-projects.ts')
+  const legacy = { key: 'legacy', user: 'fixture', read: false }
+  await db.collection('notifications').insertOne({ ...legacy })
+  expect((await migrate(connection))[2]!.before).toBe(1)
+  await migrate(connection, 'apply')
+  expect((await migrate(connection, 'apply'))[2]!.before).toBe(0)
+  await migrate(connection, 'rollback')
+  expect(
+    await db.collection('notifications').findOne(legacy),
+  ).not.toHaveProperty('projectId')
+  await api.post('/api/projects/ultron/archive').set(admin).expect(200)
+  await api.get(incidents).set(u).expect(404)
+})
+
+it('binds verified GitHub choices to the actor and project with one-time state', async () => {
+  const admin = { Authorization: bearer('admin') }
+  const base = '/api/integrations/github',
+    projectId = 'evenity'
+  const start = await api
+    .post(base + '/start')
+    .set(admin)
+    .send({ projectId, existing: false })
+    .expect(200)
+  const { url, ticket } = start.body.data,
+    state = new URL(url).searchParams.get('state')
+  const callback = base + '/callback?code=fixture&installation_id=77&state='
+  await api.get(callback + '0'.repeat(64)).expect(404)
+  const choices = [
+    { id: 910, full_name: 'org/web', permissions: { admin: true } },
+    { id: 911, full_name: 'org/api', permissions: { admin: true } },
+    { id: 912, full_name: 'org/other', permissions: { admin: false } },
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.includes('/login/oauth/access_token'))
+        return Response.json({ access_token: 'fixture' })
+      if (url.includes('/user/installations?'))
+        return Response.json({ installations: [{ id: 77, app_id: 888 }] })
+      if (url.includes('/user/installations/77/repositories'))
+        return Response.json({ repositories: choices })
+      if (url.includes('/access_tokens'))
+        return Response.json({ token: 'fixture' })
+      const repo = choices.find((r) => url.endsWith('/repositories/' + r.id))
+      if (!repo) throw Error('Unexpected request')
+      return Response.json(repo)
+    }),
+  )
+  try {
+    await api.get(callback + state).expect(200)
+    await api.get(callback + state).expect(404)
+    expect(
+      (
+        await api
+          .post(base + '/choices')
+          .set(admin)
+          .send({ projectId, ticket })
+          .expect(200)
+      ).body.data.choices,
+    ).toEqual(['org/web', 'org/api'])
+    await api
+      .post(base + '/choices')
+      .set(admin)
+      .send({ projectId: 'default', ticket })
+      .expect(404)
+    await api
+      .post(base + '/choices')
+      .set({ Authorization: bearer('engineer') })
+      .send({ projectId, ticket })
+      .expect(403)
+    const path = '/api/projects/evenity/repositories'
+    for (const url of [
+      'http://github.com/org/api',
+      'https://github.com/org/api/issues',
+      'https://github.com/../..',
+      'https://localhost/org/api',
+    ])
+      await api.post(path).set(admin).send({ ticket, url }).expect(400)
+    for (const name of ['web', 'api'])
+      await api
+        .post(path)
+        .set(admin)
+        .send({ ticket, url: 'https://github.com/Org/' + name + '.git' })
+        .expect(202)
+    await api
+      .post(path)
+      .set(admin)
+      .send({ ticket, url: 'https://github.com/org/api' })
+      .expect(409)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('imports paginated issues, excludes pull requests and recovers an expired lease', async () => {
+  const { syncPage } = await import('../../src/modules/github/sync.ts')
+  const { incidentService } =
+    await import('../../src/modules/incidents/service.ts')
+  const { repos } = await import('../../src/modules/github/app.ts')
+  const models = {
+    incidents: connection.model('Incident'),
+    counters: connection.model('IncidentCounter'),
+  } as import('../../src/modules/incidents/model.ts').IncidentModels
+  const service = incidentService(models, connection.model('User'))
+  const table = repos(connection)
+  await table.updateOne(
+    { id: 911 },
+    { $set: { next: new Date(Date.now() + 86400000) } },
+  )
+  await table.updateOne(
+    { id: 910 },
+    {
+      $set: { status: 'Synchronizing', lease: 'abandoned', until: new Date(0) },
+    },
+  )
+  const item = {
+    id: 2300,
+    number: 10,
+    title: 'Issue <script>',
+    body: 'Details',
+    labels: [{ name: 'bug' }],
+    user: { login: 'author' },
+    state: 'open',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.includes('/access_tokens'))
+        return Response.json({ token: 'fixture' })
+      if (url.endsWith('/repositories/910'))
+        return Response.json({ id: 910, full_name: 'org/renamed' })
+      if (url.includes('/repos/org/renamed/issues?'))
+        return Response.json(
+          url.includes('&page=1')
+            ? [item, ...Array(99).fill({ pull_request: {} })]
+            : [{ ...item, id: 2301, number: 11, labels: [] }],
+        )
+      throw Error('Unexpected call')
+    }),
+  )
+  try {
+    await syncPage(connection, config, service)
+    expect((await table.findOne({ id: 910 }))?.page).toBe(2)
+    await syncPage(connection, config, service)
+    expect(await table.findOne({ id: 910 })).toMatchObject({
+      status: 'Completed',
+      count: 2,
+    })
+    const admin = { Authorization: bearer('admin') }
+    const path = '/api/projects/evenity/github/issues'
+    expect((await api.get(path).set(admin).expect(200)).body.data.total).toBe(2)
+    expect(
+      (
+        await api
+          .get(path + '?linked=yes&label=bug')
+          .set(admin)
+          .expect(200)
+      ).body.data.total,
+    ).toBe(1)
+    await api
+      .get(path)
+      .set({ Authorization: bearer('engineer') })
+      .expect(404)
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        api
+          .post(path + '/2301/convert')
+          .set(admin)
+          .expect(200),
+      ),
+    )
+    expect(results[0]!.body.data.incidentId).toBe(
+      results[1]!.body.data.incidentId,
+    )
+    expect(
+      await models.incidents.countDocuments({ projectId: 'evenity' }),
+    ).toBe(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('routes a signed event once, preserves incident lifecycle and stops on revocation', async () => {
+  const payload = {
+    installation: { id: 77 },
+    repository: { id: 911 },
+    action: 'opened',
+    issue: {
+      id: 6000,
+      number: 6,
+      title: 'New bug',
+      body: null,
+      user: { login: 'reporter' },
+      labels: [{ name: 'bug' }],
+      state: 'open',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+  }
+  const body = JSON.stringify(payload)
+  await delivery(body, { signature: null }).expect(401)
+  await delivery(
+    JSON.stringify({ ...payload, installation: { id: 99 } }),
+  ).expect(200)
+  const results = await Promise.all([delivery(body), delivery(body)])
+  expect(results.map((x) => x.status).sort()).toEqual([200, 201])
+  const incidents = connection.collection('incidents')
+  expect(await incidents.countDocuments({ 'github.issueId': 6000 })).toBe(1)
+  await delivery(
+    JSON.stringify({
+      ...payload,
+      action: 'closed',
+      issue: {
+        ...payload.issue,
+        state: 'closed',
+        updated_at: '2026-01-02T00:00:00Z',
+      },
+    }),
+  ).expect(200)
+  await delivery(body).expect(200)
+  expect(
+    await connection.collection('githubIssues').findOne({ id: 6000 }),
+  ).toMatchObject({ state: 'closed' })
+  expect(await incidents.findOne({ 'github.issueId': 6000 })).toMatchObject({
+    projectId: 'evenity',
+    status: 'NEW',
+  })
+  await delivery(
+    JSON.stringify({
+      installation: { id: 77 },
+      action: 'removed',
+      repositories_removed: [{ id: 911 }],
+    }),
+    { event: 'installation_repositories' },
+  ).expect(200)
+  expect(
+    await connection.collection('repositories').findOne({ id: 911 }),
+  ).toMatchObject({ status: 'Reconnect' })
+  await delivery(
+    JSON.stringify({ ...payload, issue: { ...payload.issue, id: 6001 } }),
+  ).expect(200)
+  expect(await incidents.countDocuments({ 'github.issueId': 6001 })).toBe(0)
+})
+it('backs off after GitHub rate limits', async () => {
+  const { syncPage } = await import('../../src/modules/github/sync.ts')
+  const { incidentService } =
+    await import('../../src/modules/incidents/service.ts')
+  const table = connection.collection('repositories')
+  await table.updateOne({ id: 910 }, { $set: { next: new Date(0) } })
+  const models = {
+    incidents: connection.model('Incident'),
+    counters: connection.model('IncidentCounter'),
+  } as import('../../src/modules/incidents/model.ts').IncidentModels
+  const service = incidentService(models, connection.model('User'))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(null, { status: 429, headers: { 'retry-after': '180' } }),
+    ),
+  )
+  const now = Date.now()
+  try {
+    await syncPage(connection, config, service)
+    expect(+(await table.findOne({ id: 910 }))!.next).toBeGreaterThanOrEqual(
+      now + 180000,
+    )
+    expect(await syncPage(connection, config, service)).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('scopes approved monitors, outages, SLA and recipient notifications and honours a read-only membership', async () => {
+  const { engine } = await import('../../src/modules/monitoring/engine.ts')
+  const models = {
+    incidents: connection.model('Incident'),
+    counters: connection.model('IncidentCounter'),
+  } as import('../../src/modules/incidents/model.ts').IncidentModels
+  const jobs = engine(connection, models, connection.model('User'))
+  const slug = 'service',
+    admin = { Authorization: bearer('admin'), 'X-Project': slug }
+  await api
+    .post('/api/projects')
+    .set(admin)
+    .send({
+      name: 'Service',
+      slug,
+      members: [{ id: String(people.engineer._id), role: 'VIEWER' }],
+    })
+    .expect(201)
+  const url = 'https://ops.example.com/status'
+  vi.stubEnv('MONITOR_URLS', url)
+  try {
+    const payload = {
+      name: 'Service health',
+      endpointUrl: url,
+      environment: 'Production',
+      failureThreshold: 1,
+    }
+    await api
+      .post('/api/monitoring/services')
+      .set(admin)
+      .send({ ...payload, endpointUrl: 'https://blocked.example.com/' })
+      .expect(400)
+    await api
+      .post('/api/monitoring/services')
+      .set(admin)
+      .send(payload)
+      .expect(201)
+    await jobs.check(async () => ({
+      kind: 'TIMEOUT',
+      latencyMs: 100,
+      ok: false,
+      statusCode: undefined,
+    }))
+    await jobs.drain()
+    const incident = await models.incidents
+      .findOne({ projectId: slug })
+      .orFail()
+    await jobs.reconcile()
+    const other = { ...admin, 'X-Project': 'evenity' }
+    await api
+      .get(incidents + '/' + incident.id + '/sla')
+      .set(other)
+      .expect(404)
+    await api
+      .get(incidents + '/' + incident.id + '/sla')
+      .set(admin)
+      .expect(200)
+    expect(
+      (await api.get('/api/notifications').set(admin)).body.data.some(
+        (x: { incidentId: string }) => x.incidentId === incident.id,
+      ),
+    ).toBe(true)
+    expect(
+      (await api.get('/api/notifications').set(other)).body.data.some(
+        (x: { incidentId: string }) => x.incidentId === incident.id,
+      ),
+    ).toBe(false)
+    await mutate(incident.id, 'post', 'notes', {
+      expectedVersion: 0,
+      text: 'denied',
+    }).expect(403)
+    await api
+      .post(incidents)
+      .set({ ...admin, Authorization: bearer('engineer') })
+      .send(manual)
+      .expect(403)
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

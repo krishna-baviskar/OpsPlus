@@ -405,6 +405,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
               {access}
             </div>
             <div className="minor">
+              {!signedIn && <Link to="/register">Create Account</Link>}
               <a href="#recording">
                 <CirclePlay /> Watch Product Demonstration
               </a>

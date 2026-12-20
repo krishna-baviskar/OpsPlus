@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 export type User = {
+  selfService?: boolean
   id: string
   name: string
   email: string
@@ -10,6 +11,7 @@ export type User = {
 export type Incident = {
   _id: string
   incidentNumber: string
+  allowedActions?: Record<string, string>
   monitorId?: string
   shortDescription: string
   description: string
@@ -65,7 +67,24 @@ export type Activity = {
   toStatus?: string
   details?: Record<string, unknown>
 }
+export type Affiliation = {
+  slug: string
+  name: string
+  logo: string
+  role: 'OWNER' | 'ADMIN' | 'MEMBER'
+  version: number
+  onboarding: number
+  projects: { project: string; role: User['role'] }[]
+}
 export type Session = {
+  organisation?: string
+  membership?: Affiliation
+  organisations?: Affiliation[]
+  switchTo?: (slug: string, path?: string) => void
+  refreshAccess?: () => Promise<void>
+  pending?: number
+  legacy?: boolean
+  project?: string
   user: User
   token: string
   signOut: (expired?: boolean) => void
@@ -84,7 +103,7 @@ export class Failure extends Error {
 }
 export async function request<T>(
   path: string,
-  session?: Pick<Session, 'token' | 'signOut'>,
+  session?: Pick<Session, 'token' | 'signOut' | 'project' | 'organisation'>,
   body?: object,
   signal?: AbortSignal,
   method = body ? 'POST' : 'GET',
@@ -97,6 +116,10 @@ export async function request<T>(
         method,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: {
+          ...(session?.organisation && {
+            'X-Organisation': session.organisation,
+          }),
+          ...(session?.project && { 'X-Project': session.project }),
           ...(session && { Authorization: 'Bearer ' + session.token }),
           ...(body && { 'Content-Type': 'application/json' }),
         },
@@ -146,7 +169,21 @@ export function useData<T>(
 ) {
   const session = useSession()
   return useQuery({
-    queryKey: ['workspace', session.user.id, path],
+    queryKey: [
+      'workspace',
+      session.user.id,
+      path,
+      ...(session.organisation
+        ? [
+            session.organisation,
+            session.membership?.role,
+            session.membership?.projects,
+          ]
+        : []),
+      ...(session.project && session.project !== 'all'
+        ? [session.project]
+        : []),
+    ],
     queryFn: ({ signal }) => request<T>(path, session, undefined, signal),
     enabled,
     refetchInterval,

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { requiresVerifiedMongoTls } from '../database/tls.ts'
 
 const schema = z
   .object({
@@ -7,6 +8,44 @@ const schema = z
       .default('development'),
     HOST: z.string().min(1).default('127.0.0.1'),
     JWT_SECRET: z.string().min(32).max(512).optional(),
+    MAIL_PROVIDER: z
+      .enum(['disabled', 'capture', 'resend'])
+      .default('disabled'),
+    MAIL_CAPTURE_PORT: z.coerce
+      .number()
+      .int()
+      .min(1024)
+      .max(65535)
+      .default(8025),
+    MAIL_FROM: z.email().optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    VERIFY_MINUTES: z.coerce.number().int().min(5).max(2880).default(60),
+    RESET_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
+    INVITATION_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(43200)
+      .default(10080),
+    GITHUB_APP_ID: z.string().regex(/^\d+$/).optional(),
+    GITHUB_APP_SLUG: z
+      .string()
+      .regex(/^[a-z0-9-]+$/)
+      .optional(),
+    GITHUB_CLIENT_ID: z
+      .string()
+      .regex(/^[a-zA-Z0-9._-]+$/)
+      .optional(),
+    GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+    GITHUB_APP_PRIVATE_KEY: z.string().min(64).optional(),
+    GITHUB_CALLBACK_URL: z
+      .url()
+      .refine(
+        (v) =>
+          v.startsWith('https://') &&
+          new URL(v).pathname === '/api/integrations/github/callback',
+      )
+      .optional(),
     GITHUB_WEBHOOK_SECRET: z.string().min(32).max(512).optional(),
     GITHUB_REPOSITORY_IDS: z
       .string()
@@ -45,13 +84,28 @@ const schema = z
   .refine(
     (config) =>
       Boolean(config.GITHUB_WEBHOOK_SECRET) ===
-      config.GITHUB_REPOSITORY_IDS.length > 0,
+      (config.GITHUB_REPOSITORY_IDS.length > 0 ||
+        Boolean(config.GITHUB_APP_ID)),
     {
       path: ['GITHUB_WEBHOOK_SECRET and GITHUB_REPOSITORY_IDS'],
     },
   )
 
   .superRefine((config, ctx) => {
+    const app = [
+      config.GITHUB_APP_ID,
+      config.GITHUB_APP_SLUG,
+      config.GITHUB_CLIENT_ID,
+      config.GITHUB_CLIENT_SECRET,
+      config.GITHUB_APP_PRIVATE_KEY,
+      config.GITHUB_CALLBACK_URL,
+    ]
+    if (app.some(Boolean) && !app.every(Boolean))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GITHUB_APP_ID'],
+        message: 'Incomplete App configuration',
+      })
     if (config.NODE_ENV !== 'production') return
     function reject(field: string) {
       ctx.addIssue({
@@ -80,8 +134,7 @@ const schema = z
       if (
         !uri.pathname.slice(1) ||
         /_(dev|test)$/i.test(uri.pathname) ||
-        uri.searchParams.get('tls') === 'false' ||
-        (uri.protocol === 'mongodb:' && uri.searchParams.get('tls') !== 'true')
+        !requiresVerifiedMongoTls(config.MONGODB_URI)
       )
         reject('MONGODB_URI')
     }

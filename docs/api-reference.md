@@ -104,3 +104,29 @@ PATCH supports the timing, thresholds, expected codes, criticality and owner gro
 ## Phase 5 hardening
 
 API responses carry X-Request-Id and Cache-Control no-store. Ordinary JSON requests accept uncompressed bodies up to 32 KiB. Rate-limited sign-in returns 429 and Retry-After. A conflicting monitored incident reopening returns 409 ACTIVE_OUTAGE. See the [release validation](phase-05-report.md).
+## Projects and GitHub App
+
+See [project routes, request fields and scope rules](projects.md#api). Authenticated workspace calls accept the X-Project header. Use a project slug for scoped requests and all for aggregate reads. Legacy clients without a header create manual records in the default workspace.
+
+## Accounts and organisation workspaces
+
+All paths below follow /api. Use JSON and the existing authenticated session for protected requests. See [setup and operational limits](collaboration.md).
+
+| Method and path | Request and effect |
+| --- | --- |
+| POST /auth/register | name, email, password, confirmPassword and optional invitation token. Creates a pending account. |
+| POST /auth/verify-email | token from the verification email. Sign in separately. |
+| POST /auth/resend-verification or /auth/forgot-password | email. The generic response does not confirm delivery. |
+| POST /auth/reset-password | token, password and confirmPassword. Invalidates old sessions. |
+| GET or PATCH /auth/profile | Read account information or change name. |
+| POST /auth/change-password | currentPassword, password and confirmPassword. Sign in again. |
+| GET or POST /organisations | List current memberships and invitations, or create a workspace and become its owner. |
+| GET or PATCH /organisations/:org | Read the permitted team, activity and workload or update settings and onboarding. |
+| POST /organisations/:org/transfer or /archive | Owner password and version required. Transfer also takes the successor's id. |
+| PATCH /organisations/:org/members/:id | version, role, status and projects array of project and role pairs. Removal revokes access. |
+| POST /organisations/:org/invitations | Invite by email with role and project grants. |
+| POST /organisations/:org/invitations/:id/:action | Resend or revoke a pending invitation. |
+| POST /invitations/preview | Inspect an invitation by token. |
+| POST /invitations/accept or /decline | Verified matching account and token or current inbox id, slug and version. |
+
+Send X-Organisation with the selected organisation slug for scoped operations. Use the project identifier returned by the server. Refresh the organisation after a version conflict before resubmitting. Never log link fragments or include tokens in query strings.

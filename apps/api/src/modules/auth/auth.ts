@@ -1,3 +1,12 @@
+import {
+  tenantAuth,
+  allowedIds,
+  active,
+  manager,
+  roleIn,
+  denied,
+  type Organisation,
+} from '../tenancy.ts'
 import { Router, type Request } from 'express'
 import { SignJWT, jwtVerify } from 'jose'
 import { z } from 'zod'
@@ -12,6 +21,8 @@ export const objectId = z
 export const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 export const tokenPolicy = { issuer: 'opsplus', audience: 'opsplus-api' }
 export type Actor = {
+  selfService?: boolean
+  tenant?: Organisation
   id: string
   name: string
   email: string
@@ -74,8 +85,9 @@ export function auth(users: Users, secret: string) {
       isActive: true,
       tokenVersion: identity.version,
     })
-    if (!user) throw unauthorized()
+    if (!user || (user.selfService && !user.verifiedAt)) throw unauthorized()
     return {
+      ...(user.selfService && { selfService: true }),
       id: user.id,
       name: user.name,
       email: user.email,
@@ -86,9 +98,66 @@ export function auth(users: Users, secret: string) {
 
   const router = Router()
   router.get('/assignees', async (request, response) => {
-    await authenticate(request)
+    const actor = await tenantAuth(users.db, authenticate)(request)
+    const selection = request.get('X-Project')
+    if (actor.tenant) {
+      const o = actor.tenant,
+        member = active(o, actor.id)!
+      const list =
+        selection && selection !== 'all'
+          ? [selection]
+          : manager(member)
+            ? []
+            : member.projects.map((g) => g.project)
+      if (list.some((x) => !roleIn(member, x))) throw denied()
+      const ids = list.length
+        ? [...new Set(list.flatMap((p) => allowedIds(o, p)))]
+        : o.members
+            .filter(
+              (m) =>
+                m.status === 'Active' &&
+                (manager(m) ||
+                  m.projects.some((g) =>
+                    ['ADMIN', 'ENGINEER'].includes(g.role),
+                  )),
+            )
+            .map((m) => m.id)
+      const result = await users
+        .find({ _id: { $in: ids }, isActive: true })
+        .select('name')
+        .sort({ name: 1 })
+      return send(
+        response,
+        result.map((v) => ({ id: v.id, name: v.name })),
+      )
+    }
+    let members: string[] | undefined
+    if (selection && selection !== 'all' && selection !== 'default') {
+      const { projects, visible, slug, missing } =
+        await import('../projects.ts')
+      const project = await projects(users.db).findOne({
+        ...visible(actor),
+        slug: parse(slug, selection),
+        archived: false,
+      })
+      if (!project) throw missing()
+      members = project.members
+        .filter((m) => m.role === 'ENGINEER')
+        .map((m) => m.id)
+    }
     const people = await users
-      .find({ isActive: true, role: { $in: ['ENGINEER', 'ADMIN'] } })
+      .find({
+        isActive: true,
+        selfService: { $ne: true },
+        ...(members
+          ? {
+              $or: [
+                { role: 'ADMIN' },
+                { role: 'ENGINEER', _id: { $in: members } },
+              ],
+            }
+          : { role: { $in: ['ENGINEER', 'ADMIN'] } }),
+      })
       .select('name')
       .sort({ name: 1, _id: 1 })
       .limit(500)
@@ -106,6 +175,12 @@ export function auth(users: Users, secret: string) {
       .select('+passwordHash')
     const match = await verifyPassword(input.password, user?.passwordHash)
     if (!user?.isActive || !match) throw unauthorized()
+    if (user.selfService && !user.verifiedAt)
+      throw new ApiError(
+        409,
+        'VERIFY',
+        'Verify your email before signing in. Use Resend verification for a new link.',
+      )
     const accessToken = await new SignJWT({ ver: user.tokenVersion })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setSubject(user.id)

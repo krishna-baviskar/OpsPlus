@@ -1,3 +1,4 @@
+import { scope } from '../projects.ts'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import { ApiError } from '../../middleware/api.ts'
@@ -46,7 +47,7 @@ export function repository({ incidents, counters }: IncidentModels) {
   }
 
   async function get(id: string) {
-    const record = await incidents.findById(id)
+    const record = await incidents.findOne({ ...scope(), _id: id })
     if (!record)
       throw new ApiError(404, 'INCIDENT_NOT_FOUND', 'Incident not found.')
     return record
@@ -66,6 +67,7 @@ export function repository({ incidents, counters }: IncidentModels) {
     const updated = await incidents
       .findOneAndUpdate(
         {
+          ...scope(),
           _id: record._id,
           version: record.version,
           status: record.status,
@@ -110,6 +112,7 @@ export function repository({ incidents, counters }: IncidentModels) {
     const filter: Record<string, unknown> = Object.fromEntries(
       Object.entries(filters).filter(([, value]) => value !== undefined),
     )
+    Object.assign(filter, scope())
     if (search) {
       if (/^OPS-\d{0,18}$/i.test(search))
         filter.incidentNumber = new RegExp('^' + search.toUpperCase())
@@ -147,6 +150,9 @@ export function repository({ incidents, counters }: IncidentModels) {
       priority: { _id: string; count: number }[]
     }>([
       {
+        $match: scope(),
+      },
+      {
         $facet: {
           total: [{ $count: 'count' }],
           status: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
@@ -180,5 +186,46 @@ export function repository({ incidents, counters }: IncidentModels) {
       byPriority: counts(['P1', 'P2', 'P3', 'P4'], result?.priority),
     }
   }
-  return { nextNumber, get, publicRecord, update, list, stats }
+  async function recordAutomation(
+    record: Pick<Incident, '_id' | 'version' | 'status'>,
+    entry: Activity,
+    kind: 'monitoring' | 'sla',
+  ) {
+    // Preserve space for SLA and human activity in the embedded history.
+    const capacity = kind === 'monitoring' ? 179 : 189
+    const terminal =
+      kind === 'monitoring' ? ['CLOSED', 'CANCELED'] : ['CANCELED']
+    const result = await incidents.updateOne(
+      {
+        _id: record._id,
+        version: record.version,
+        status: record.status,
+        'activity.eventId': { $ne: entry.eventId },
+        [`activity.${capacity}`]: { $exists: false },
+      },
+      { $push: { activity: entry }, $inc: { version: 1 } },
+    )
+    if (result.modifiedCount) return 'APPLIED'
+    const current = await incidents
+      .findById(record._id)
+      .select('status +activity')
+    if (current?.activity.some((a) => a.eventId === entry.eventId))
+      return 'ALREADY_RECORDED'
+    if (
+      !current ||
+      terminal.includes(current.status) ||
+      current.activity.length >= capacity
+    )
+      return 'SKIPPED_BY_POLICY'
+    return 'RETRYABLE_CONFLICT'
+  }
+  return {
+    nextNumber,
+    get,
+    publicRecord,
+    update,
+    list,
+    stats,
+    recordAutomation,
+  }
 }

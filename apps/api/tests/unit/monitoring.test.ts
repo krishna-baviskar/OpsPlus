@@ -40,6 +40,35 @@ it('requires exact consent', () => {
   expect(approved(url + 'z', url)).toBe(false)
   expect(publicAddress('93.184.216.34')).toBe(true)
 })
+
+it('evaluates response deadlines as absolute instants at the exact boundary', () => {
+  const createdAt = new Date('2026-12-19T09:00:00+05:30')
+  const due = Date.parse('2026-12-19T03:35:00Z')
+  const item = { priority: 'P1', status: 'NEW', createdAt } as const
+  expect(sla(item, due)[0]).toMatchObject({ due, state: 'AT_RISK' })
+  expect(sla(item, due + 1)[0]?.state).toBe('BREACHED')
+  expect(
+    sla({ ...item, firstResponseAt: new Date(due) }, due + 1)[0]?.state,
+  ).toBe('MET')
+})
+
+it('preserves the first human resolution when reopened and ignores service recovery', () => {
+  const createdAt = new Date('2026-12-19T00:00:00Z')
+  const timestamp = new Date('2026-12-19T00:05:00Z')
+  const now = Date.parse('2026-12-19T02:00:00Z')
+  const item = { priority: 'P1', status: 'IN_PROGRESS', createdAt } as const
+  const recovered = { action: 'SERVICE_RECOVERED', timestamp }
+  expect(sla({ ...item, activity: [recovered] }, now)[1]).toMatchObject({
+    state: 'BREACHED',
+    finished: false,
+  })
+  expect(
+    sla(
+      { ...item, activity: [recovered, { action: 'RESOLVED', timestamp }] },
+      now,
+    )[1],
+  ).toMatchObject({ state: 'MET', finished: true })
+})
 it('requires consecutive failures and successes', () => {
   let state = { health: 'UNKNOWN', failures: 0, successes: 0 }
   const states = [

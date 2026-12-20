@@ -10,8 +10,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, it, expect, vi } from 'vitest'
 import { App } from '../App'
-import { actions } from '../pages/Detail'
-import { request, type User, type Incident } from '../services/workspace'
+import { allowedActions as actions } from '../../../api/src/modules/incidents/service'
+import { request, type User } from '../services/workspace'
 const user: User = {
   name: 'Sam',
   id: 'one',
@@ -57,9 +57,11 @@ it('guards creation for viewers after real session orchestration and signs out',
     vi.fn(async (url: string) =>
       Response.json({
         success: true,
-        data: url.endsWith('login')
-          ? { accessToken: 'fixture', expiresIn: 900 }
-          : user,
+        data: url.endsWith('/organisations')
+          ? { legacy: true, available: [], invitations: [] }
+          : url.endsWith('login')
+            ? { accessToken: 'fixture', expiresIn: 900 }
+            : user,
       }),
     ),
   )
@@ -84,10 +86,13 @@ it('clears expired sessions and keeps database outages distinct', async () => {
   expect(session.signOut).toHaveBeenCalledTimes(1)
 })
 it('restricts investigation, review and closure by role and resolution owner', () => {
-  const item = { status: 'RESOLVED', resolvedBy: 'one' } as Incident
+  const item = { status: 'RESOLVED', resolvedBy: 'one' } as const
   expect(actions(item, user)).toEqual({})
   expect(actions(item, { ...user, role: 'ADMIN' })).not.toHaveProperty(
     'Review resolution',
+  )
+  expect(actions(item, { ...user, role: 'ADMIN' })).toHaveProperty(
+    'Return to investigation',
   )
   const reviewer = { ...user, role: 'REVIEWER' as const, id: 'two' }
   expect(actions(item, reviewer)).toHaveProperty('Review resolution')
@@ -109,18 +114,20 @@ it('keeps workspace appearance and theme controls when navigating away from the 
     vi.fn(async (url: string) =>
       Response.json({
         success: true,
-        data: url.endsWith('login')
-          ? { accessToken: 'fixture', expiresIn: 900 }
-          : url.endsWith('/auth/me')
-            ? user
-            : url.endsWith('/stats')
-              ? { total: 0, byStatus: {}, byPriority: {}, bySource: {} }
-              : url.includes('/incidents?')
-                ? {
-                    items: [],
-                    pagination: { page: 1, total: 0, totalPages: 0 },
-                  }
-                : [],
+        data: url.endsWith('/organisations')
+          ? { legacy: true, available: [], invitations: [] }
+          : url.endsWith('login')
+            ? { accessToken: 'fixture', expiresIn: 900 }
+            : url.endsWith('/auth/me') || url.endsWith('/auth/profile')
+              ? user
+              : url.endsWith('/stats')
+                ? { total: 0, byStatus: {}, byPriority: {}, bySource: {} }
+                : url.includes('/incidents?')
+                  ? {
+                      items: [],
+                      pagination: { page: 1, total: 0, totalPages: 0 },
+                    }
+                  : [],
       }),
     ),
   )

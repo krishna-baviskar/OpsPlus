@@ -10,6 +10,11 @@ export function userModel(connection: Connection) {
       {
         name: { type: String, required: true },
         email: { type: String, required: true, unique: true, lowercase: true },
+        selfService: Boolean,
+        verifiedAt: Date,
+        verification: { hash: { type: String, select: false }, expires: Date },
+        recovery: { hash: { type: String, select: false }, expires: Date },
+        securityEvents: { type: [{ action: String, at: Date }], select: false },
         passwordHash: { type: String, required: true, select: false },
         role: { type: String, enum: roles, required: true },
         isActive: { type: Boolean, required: true, default: true },

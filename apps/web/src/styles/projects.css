@@ -1,0 +1,117 @@
+﻿.projects,
+.project-grid {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  align-content: start;
+}
+.projects > *,
+.project-grid > * {
+  min-width: 0;
+}
+.project-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.project-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  justify-content: space-between;
+}
+.projects .panel,
+.panel.projects {
+  padding: clamp(16px, 2vw, 28px);
+}
+.projects :is(input:not([type='checkbox']), select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.projects .project-row > :is(input, select) {
+  flex: 1 1 160px;
+}
+.projects textarea {
+  min-height: 88px;
+}
+.projects input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+.projects [aria-current='step'],
+.project-icon {
+  background: var(--accent);
+  color: white;
+  border-radius: 10px;
+  padding: 6px 12px;
+}
+.projects article {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.project-nav summary {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 6px 10px;
+  white-space: nowrap;
+  color: var(--soft);
+}
+.project-nav summary:before {
+  content: '▾  ';
+}
+.project-nav input {
+  max-width: 100%;
+}
+.compact .rail .project-nav details {
+  display: none;
+}
+.projects .scroll-issues {
+  overflow: auto;
+}
+.projects table {
+  min-width: 850px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .projects section,
+  .projects article,
+  .projects [role='status'] {
+    animation: project-in 0.24s var(--ease) both;
+  }
+  @keyframes project-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}
+.overview .project-nav summary {
+  padding-inline: 20px;
+}
+.overview .project-nav input {
+  width: calc(100% - 28px);
+  margin: 8px 14px;
+}
+.overview .projects article p {
+  margin: 0;
+}
+.projects label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.project-row > strong,
+.projects article > h2 {
+  overflow-wrap: anywhere;
+}
+.project-row > div {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .projects .project-row > input {
+    flex-basis: 100%;
+  }
+}

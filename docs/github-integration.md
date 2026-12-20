@@ -1,5 +1,9 @@
 # GitHub Issues integration
 
+For multiple projects and automatic imports use the [GitHub App setup](projects.md). The following legacy workflow is limited to the default workspace.
+
+## Legacy repository webhooks
+
 1. Choose a controlled test repository and obtain its immutable numeric repository ID using the [repository API](https://docs.github.com/en/rest/repos/repos#get-a-repository).
 2. Set `GITHUB_REPOSITORY_IDS` to a comma-separated list in the ignored API environment file. Set `GITHUB_WEBHOOK_SECRET` to a distinct high-entropy string of at least 32 characters. Restart the API.
 3. Configure an HTTPS endpoint for `/api/webhooks/github`. For a local demonstration, use an HTTPS tunnel in front of a path-filtering proxy that permits only this POST route. Point the private proxy target at Express on port 4000. Keep MongoDB and the rest of the API outside the tunnel route.

@@ -37,6 +37,8 @@ const github = new Schema(
 export function incidentModels(connection: Connection) {
   const schema = new Schema(
     {
+      organisationId: { type: String, immutable: true },
+      projectId: { type: String, immutable: true, default: 'default' },
       incidentNumber: {
         type: String,
         required: true,
@@ -111,6 +113,7 @@ export function incidentModels(connection: Connection) {
       },
     },
   )
+  schema.index({ projectId: 1, status: 1, createdAt: -1 })
   schema.index({ signalId: 1 }, { unique: true, sparse: true })
   schema.index({ createdAt: -1, _id: -1 })
   schema.index({ status: 1, createdAt: -1, _id: -1 })

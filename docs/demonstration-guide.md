@@ -14,7 +14,7 @@
 
 ## Read-only local evaluation
 
-Use Node 26, Docker Compose and Git. From the root in PowerShell run the following once. The generator creates a private random password and refuses to overwrite an existing file. Skip that line if .env.demo.local already exists.
+Use Node.js 26, Docker Compose and Git. Local verification used Node.js 26.5.0. Keep `MONGO_TEST_PORT=27019` for this launcher even if you remap the Compose port for other tasks. From the root in PowerShell run the following once. The generator creates a private random password and refuses to overwrite an existing file. Skip that line if .env.demo.local already exists.
 
 ```powershell
 npm.cmd ci
@@ -28,6 +28,12 @@ Open [local sign-in](http://127.0.0.1:5197/login). The viewer email is viewer@de
 
 The launcher seeds three labeled reports. Repeated runs leave existing account passwords and reports intact. For role exercises set OPSPLUS_DEMO_ROLE to ENGINEER, REVIEWER or ADMIN and supply a separate private OPSPLUS_DEMO_PASSWORD in the process environment. Run `npm run seed:demo -- --database=opsplus_demo` for each role. Addresses use lowercase role names at demo.example.test. Use separate browser profiles. The demo launcher enables neither external ingestion nor a monitoring worker.
 
+## Authenticated engineer and reviewer workflow
+
+The default viewer sandbox shows synthetic data with read-only access. To investigate, assign or resolve an incident, use an authenticated engineer or administrator. Use a separate authenticated reviewer to verify and close it. See the [development account setup](setup.md#development-accounts). The automated journey below creates its own temporary accounts.
+
 ## Reproduce the full journey
 
 With Chrome installed, reserve the test engine and ports 4098 and 5198 for `npm run test:release`. This creates a fresh short-lived fixture, signs a local issue event, simulates check results, exercises an actual test database restart and verifies an isolated restore. It temporarily interrupts any viewer sharing the test engine. The optional --capture flag refreshes release screenshots and writes intermediate frames under .npm-cache. Verify captures before sharing them.
+
+The published recording illustrates the local workflow. The newer candidate's 122-test rerun, initial timeout, and publication status are recorded in the [release verification record](release-verification.md).

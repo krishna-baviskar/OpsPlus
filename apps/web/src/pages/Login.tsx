@@ -1,6 +1,6 @@
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { useTheme } from '../services/theme'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Eye,
@@ -9,7 +9,7 @@ import {
   Mail,
   Activity,
 } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Brand, Alert } from '../components/ui/Kit'
 import { request, type User } from '../services/workspace'
 function Terrain() {
@@ -90,10 +90,96 @@ export default function Login({
   expired: boolean
   signedIn: (auth: { user: User; token: string; expires: number }) => void
 }) {
-  const { theme, dark, changeTheme } = useTheme()
+  const invitedEmail = useLocation().state?.invitedEmail
   const [visible, toggle] = useState(false),
     [busy, setBusy] = useState(false),
     [error, fail] = useState<Error>()
+  return (
+    <AuthFrame>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (busy) return
+          setBusy(true)
+          fail(undefined)
+          try {
+            const body = Object.fromEntries(new FormData(e.currentTarget))
+            const { accessToken: token, expiresIn } = await request<{
+              accessToken: string
+              expiresIn: number
+            }>('/auth/login', undefined, body)
+            if (!token || !Number.isFinite(expiresIn))
+              throw Error('Unexpected login response.')
+            const user = await request<User>('/auth/me', {
+              token,
+              signOut: () => {},
+            })
+            if (invitedEmail && user.email !== invitedEmail)
+              throw Error('Sign in with the email address on your invitation.')
+            signedIn({ user, token, expires: Date.now() + expiresIn * 1000 })
+          } catch (err) {
+            fail(err as Error)
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <h1>Welcome back</h1>
+        <p>
+          {expired
+            ? 'Your session expired. Sign in again.'
+            : 'Sign in to your OpsPlus workspace.'}
+        </p>
+        <label>
+          Email address
+          <div className="inputIcon">
+            <Mail />
+            <input
+              name="email"
+              defaultValue={invitedEmail}
+              type="email"
+              placeholder="you@company.com"
+              autoComplete="username"
+              required
+            />
+          </div>
+        </label>
+        <label htmlFor="password">Password</label>
+        <div className="inputIcon">
+          <LockKeyhole />
+          <input
+            id="password"
+            type={visible ? 'text' : 'password'}
+            name="password"
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            required
+          />
+          <button
+            type="button"
+            aria-label={visible ? 'Hide password' : 'Show password'}
+            onClick={() => toggle(!visible)}
+          >
+            {visible ? <EyeOff /> : <Eye />}
+          </button>
+        </div>
+        {error && <Alert error={error} />}
+        <button disabled={busy} className="primary">
+          {busy ? 'Signing in…' : 'Sign in'}
+          <ArrowRight />
+        </button>
+      </form>
+      <div className="auth-links">
+        <Link to="/register">Create Account</Link>
+        <Link to="/forgot-password">Forgot Password</Link>
+        <Link to="/resend-verification">Resend verification</Link>
+      </div>
+    </AuthFrame>
+  )
+}
+
+export function AuthFrame({ children }: { children: ReactNode }) {
+  const { theme, dark, changeTheme } = useTheme()
   return (
     <main className={'login ' + theme}>
       <ThemeToggle dark={dark} changeTheme={changeTheme} />
@@ -111,76 +197,7 @@ export default function Login({
       </section>
       <section className="auth">
         <Brand />
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault()
-            if (busy) return
-            setBusy(true)
-            fail(undefined)
-            try {
-              const body = Object.fromEntries(new FormData(e.currentTarget))
-              const { accessToken: token, expiresIn } = await request<{
-                accessToken: string
-                expiresIn: number
-              }>('/auth/login', undefined, body)
-              if (!token || !Number.isFinite(expiresIn))
-                throw Error('Unexpected login response.')
-              const user = await request<User>('/auth/me', {
-                token,
-                signOut: () => {},
-              })
-              signedIn({ user, token, expires: Date.now() + expiresIn * 1000 })
-            } catch (err) {
-              fail(err as Error)
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          <h1>Welcome back</h1>
-          <p>
-            {expired
-              ? 'Your session expired. Sign in again.'
-              : 'Sign in to your OpsPlus workspace.'}
-          </p>
-          <label>
-            Email address
-            <div className="inputIcon">
-              <Mail />
-              <input
-                name="email"
-                type="email"
-                placeholder="you@company.com"
-                autoComplete="username"
-                required
-              />
-            </div>
-          </label>
-          <label htmlFor="password">Password</label>
-          <div className="inputIcon">
-            <LockKeyhole />
-            <input
-              id="password"
-              type={visible ? 'text' : 'password'}
-              name="password"
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              aria-label={visible ? 'Hide password' : 'Show password'}
-              onClick={() => toggle(!visible)}
-            >
-              {visible ? <EyeOff /> : <Eye />}
-            </button>
-          </div>
-          {error && <Alert error={error} />}
-          <button disabled={busy} className="primary">
-            {busy ? 'Signing in…' : 'Sign in'}
-            <ArrowRight />
-          </button>
-        </form>
+        {children}
         <Link to="/system/status">
           <Activity />
           Infrastructure status

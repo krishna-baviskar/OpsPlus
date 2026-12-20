@@ -35,7 +35,13 @@ export function incidentRoutes(
     ),
   )
   router.get('/:id', async (request, response) =>
-    send(response, await service.detail(parse(objectId, request.params.id))),
+    send(
+      response,
+      await service.detail(
+        parse(objectId, request.params.id),
+        actor(response.locals),
+      ),
+    ),
   )
   router.get('/:id/activity', async (request, response) =>
     send(

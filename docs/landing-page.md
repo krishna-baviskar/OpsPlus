@@ -1,4 +1,4 @@
-﻿# OpsPlus public landing page
+# OpsPlus public landing page
 
 ## Preview and scope
 
@@ -12,7 +12,7 @@ Start at the command center, advance a checkout outage and compare the two worki
 
 The exercises use local state and reset on reload. Each exercise is independent. Editing a simulated issue does not change the incident or inbox fixtures elsewhere. The browser-safe policy module supplies the transition graph and priority calculation. SLA times are a presentation copy of the monitoring policy. Keep them synchronized when policy changes. Mock checks, permissions, conflicts and delivery receipts illustrate outcomes without sending requests or implementing real security controls.
 
-The original captioned video is linked with seven chapter offsets from the [demonstration guide](demonstration-guide.md). The gallery includes eight phase-06 images. Both show a previous interface and synthetic test records. Public resource links use the [published base revision](https://github.com/krishna-baviskar/OpsPlus/tree/2f05bd881b224625ca60d1a592ea3e366d930b56). The repository and nine pinned document URLs returned HTTP 200 on a read-only check. The landing page reports the test count from this isolated UI checkout.
+The original captioned video is linked with seven chapter offsets from the [demonstration guide](demonstration-guide.md). The gallery includes eight phase-06 images. Both show a previous interface and synthetic test records. Public resource links use the published revision identified in [release verification](release-verification.md). The repository and nine pinned document URLs returned HTTP 200 on a read-only check. The newer local release report is summarized on the page without exposing unpublished documents.
 
 ## Files for this change
 
@@ -32,16 +32,16 @@ The original captioned video is linked with seven chapter offsets from the [demo
 | `apps/web/e2e/landing.mjs` | Production Chrome journey, axe checks and screenshots |
 | `docs/landing-page.md`, `docs/screenshots/landing/*.png` | This report and the captures linked below |
 
-The UI release also includes the dashboard, shared glass styles, theme toggle, login and table layout improvements. The two workspace browser selectors are described below.
+Existing dashboard, login, test and API edits in the working tree predate this landing-page change.
 
 ## Local verification
 
 | Check | Result |
 | --- | --- |
-| API unit tests | 57 passed |
-| React tests | 25 passed across four files, including 11 new tests |
-| Isolated MongoDB integration tests | 29 passed |
-| Total | 111 passed |
+| API unit tests | 72 passed |
+| React tests | 30 passed across four files, including 11 new tests |
+| Isolated MongoDB integration tests | 32 passed |
+| Total | 134 passed |
 | Repository lint and both TypeScript checks | Passed |
 | API and web production builds | Passed |
 | Public Chrome journey | Passed with no recorded console errors, page errors, API calls, non-GET requests or missing internal anchors |
@@ -50,13 +50,15 @@ The UI release also includes the dashboard, shared glass styles, theme toggle, l
 
 Run `npm run build` followed by `node apps/web/e2e/landing.mjs` from the repository root with Chrome installed. The test uses a temporary loopback preview on port 5296. It loads the gallery images, starts and pauses the real recording, exercises examples, checks the protected dashboard redirect and saves the screenshots. The Node test environment warned that localStorage was unavailable. The theme fallback kept the tests operational.
 
-### Browser compatibility
+The earlier release report recorded 122 tests on rerun, including 18 React tests. Its first integration run timed out on the login rate-limit case and all 32 passed on rerun. The historical 86.84% API line coverage was not remeasured. This workspace already had 19 React tests before the landing-page work.
 
-The workspace journey now opens the existing login route directly and locates the Incident search combobox by its accessible name to distinguish it from the activity-period selector. The public Chrome journey checks the new root, the Sign In link and the protected dashboard redirect. No hosted CI or production deployment is claimed.
+### Browser compatibility caveat
+
+The unchanged `npm run test:browser` journey timed out waiting for Welcome back at the root. The public page now occupies that route. A temporary run starting at `/login` exposed another stale assumption that only one combobox exists. The workspace dashboard also has an activity-period selector. A separate local copy starting at `/login` and targeting the Incident search combobox by accessible name passed the authenticated Chrome journey, including the draft conflict and mobile checks. The original test file remains unchanged and its command still needs those compatibility updates. No hosted CI result or deployment is claimed.
 
 ### Performance and limits
 
-One local production-preview Chrome run at 1440 × 960 with reduced motion observed a load event around 98 ms, largest contentful paint at 1,288 ms and cumulative observed non-input layout shift entries totaling 0.0097 before resizing. These values are single local observations, not field measurements. The landing route JavaScript was 21.92 kB before gzip and 8.09 kB compressed, excluding shared chunks and deferred modules. The dashboard bundle remained separately split. The video uses native controls and no preload. Motion timers pause when their examples leave the viewport.
+One local production-preview Chrome run at 1440 × 960 with reduced motion observed a load event around 105 ms, largest contentful paint at 1,080 ms and cumulative observed non-input layout shift entries totaling 0.0097 before resizing. These values are single local observations, not field measurements. The landing route JavaScript was 21.84 kB before gzip and 8.06 kB compressed, excluding shared chunks and deferred modules. The dashboard bundle remained separately split. The video uses native controls and no preload. Motion timers pause when their examples leave the viewport.
 
 Automated accessibility checks do not cover every state, screen reader, device or browser. Production services, real webhook delivery, worker supervision and production performance were outside this local verification. The public walkthrough does not grant a sandbox account.
 

@@ -39,6 +39,11 @@ export function githubRoutes(
   service: IncidentService,
   secret: string,
   repositoryIds: number[],
+  route?: (
+    event: string,
+    data: unknown,
+    deliveryId: string,
+  ) => Promise<{ outcome: string; incidentId?: string } | undefined>,
 ) {
   const allowed = new Set(repositoryIds)
   const router = Router()
@@ -90,6 +95,13 @@ export function githubRoutes(
       parse(z.record(z.string(), z.unknown()), data)
       if (event === 'ping')
         return send(response, { outcome: 'pong', deliveryId })
+      const routed = await route?.(event, data, deliveryId)
+      if (routed)
+        return send(
+          response,
+          { ...routed, deliveryId },
+          routed.outcome === 'created' ? 201 : 200,
+        )
       if (event !== 'issues')
         return send(response, {
           outcome: 'ignored',

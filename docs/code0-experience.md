@@ -1,4 +1,8 @@
-# CodeZero activity 1
+# CodeZero activity log
+
+**1 of 3–5 activities documented.** [Review 1 — OpsPlus architecture](codezero-review-1.md) includes the original chat screenshot, response and independent source checks. Two more genuine activities are needed to reach the minimum.
+
+## Phase 1 planning notes
 
 Status on 2026-12-18 is pending. The Frigga Code0 VS Code extension version 2.3.5 was present on disk. Its chat command is a VS Code command, and this session has no programmatic chat access. Findings, accepted changes, rejected changes, files modified as a result, screenshots and verification of suggestions await a real interaction.
 
@@ -40,7 +44,7 @@ PENDING. There was no connected CodeZero session for Phase 5. The assessment req
 
 ## Phase 6 assessment record
 
-Status remains pending. This session had no connected CodeZero chat. The applicant must supply three to five genuine activities. Keep dated responses and sanitized screenshots with the decisions, affected files and independent tests.
+The architecture review is documented above. Keep dated responses and sanitized screenshots for the remaining activities, together with decisions, affected files and independent tests.
 
 | Proposed session | Review question                                              | Verification to record                                                |
 | ---------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
@@ -60,4 +64,53 @@ The installed Frigga Code0 2.3.5 extension contributes the VS Code command **Cod
 2. “Explain how OpsPlus handles two simultaneous incident transitions with the same expectedVersion. Recommend a regression check and its expected outcome.” Compare the answer with the conditional write in repository.ts and the release fixture's one update and eleven conflicts.
 3. “Trace worker restart recovery from a pending monitoring sample. Explain how duplicate incidents are prevented and suggest a verification step.” Compare the answer with modules/monitoring/engine.ts and tests/integration/monitoring.test.ts.
 
-For each activity retain the date, submitted prompt, sanitized original response, accepted or rejected advice, rationale, applicable diff and independent test outcome. Completion count is 0 of the required 3–5.
+For each activity retain the date, submitted prompt, sanitized original response, accepted or rejected advice, rationale, applicable diff and independent test outcome.
+
+## Activity 2 — Application Security and Dependency Review
+
+**Tool** · Code0 VS Code Extension, as recorded in the supplied activity summary
+
+**Objective** · Evaluate OpsPlus security and dependency integrity before release.
+
+### Code0 assistance
+
+The supplied summary describes a read-only review of authentication, authorization, MongoDB configuration, webhooks, monitoring, worker reliability, HTTP controls, browser sessions and CI. It identifies permissive production MongoDB TLS validation, process-local login throttling, mutable action references, and the difference between browser sign-out and server-side bearer revocation. No original Activity 2 transcript or screenshot was supplied with this summary.
+
+### Observed verification results
+
+| Check                     | Result                   |
+| ------------------------- | ------------------------ |
+| API unit tests            | 57 passed                |
+| React tests               | 14 passed                |
+| MongoDB integration tests | 30 passed                |
+| Total automated tests     | 101 passed               |
+| npm audit                 | Zero advisories reported |
+| Registry signatures       | 450 verified             |
+| Attestations              | 149 verified             |
+| Dependency-tree problems  | Zero reported            |
+
+### Independent verification and implementation
+
+The applicant's verification and independent human security sign-off are pending. The read-only review made no project changes. A separate Codex follow-up enforced production MongoDB TLS, pinned CI actions and documented the deployment and session limitations. See the [security follow-up](security/release-tls-follow-up.md) for the verification record. Hosted execution of the revised workflow and deployment-specific validation are pending.
+
+## Activity 3 — Automated Testing, Debugging and Reliability Engineering
+
+The [supplied Activity 3 prompt](code0-activity-3-prompt.md) asks for fresh coverage, targeted reliability regressions and a complete verification run. The [testing report](code0-activity-3-report.md) records the gaps, changes, commands and local results. Codex performed the implementation and tests associated with this record. Genuine Activity 3 Code0 chat output or a screenshot has yet to be supplied.
+
+### Automated test quality and reliability follow-up
+
+The approved review recommendations were a process-level worker recovery test, deterministic retry timing, and a real read barrier in the assignment race. Codex implemented them as a follow-up to the existing Codex-authored tests. The [verification record](code0-reliability-frontend-follow-up.md) describes the results and limits.
+
+## Activity 4 — Frontend reliability and performance review
+
+The supplied review brief covered rendering, React Query, reliability, keyboard accessibility and motion. The Codex source review identified draft loss after a failed conflict refresh, broad notification invalidation and stale keyboard selection. The approved corrections passed local regression testing. See the [verification record](code0-reliability-frontend-follow-up.md). Genuine Activity 4 Code0 chat output or a screenshot has yet to be supplied.
+
+## Activity 5 — Final release readiness and documentation audit
+
+The applicant supplied the audit brief and approved documentation corrections. Codex checked local test evidence, GitHub revision and CI, onboarding, publication exclusions, and demonstration files. The [release verification record](release-verification.md) contains those results. An original Code0 transcript or screenshot for Activity 5 remains pending.
+
+## Record genuine Code0 evidence
+
+For each pending activity, add the actual Code0 prompt and response, session date, and a redacted screenshot or transcript link. Record any developer decision to accept, defer, or reject a finding and why. Identify who applied any change. List only commands actually run and their results, with the revision or working tree they used. Leave unperformed verification pending. Keep credentials, unrelated chat, and personal data out of screenshots and transcripts.
+
+Activity 1 has supplied chat evidence. Activity 2 has an applicant-supplied summary. Activities 3–5 have prompts or Codex follow-up records. At least two additional genuine Code0 activities are needed for the stated assessment minimum.

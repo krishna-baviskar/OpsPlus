@@ -1,3 +1,4 @@
+import { scope, current, tenantId } from '../projects.ts'
 import { Router } from 'express'
 import { Types } from 'mongoose'
 import { ApiError, parse, send } from '../../middleware/api.ts'
@@ -36,7 +37,7 @@ export function monitoringRoutes(
     send(
       res,
       await e.services
-        .find({}, { projection: { lease: 0, pending: 0 } })
+        .find({ ...scope() }, { projection: { lease: 0, pending: 0 } })
         .sort({ name: 1 })
         .limit(100)
         .toArray(),
@@ -51,6 +52,8 @@ export function monitoringRoutes(
         res,
         await e.services.insertOne({
           ...input,
+          organisationId: tenantId() ?? 'legacy',
+          projectId: current(),
           enabled: true,
           createdBy: res.locals.user,
           createdAt: new Date(),
@@ -69,45 +72,18 @@ export function monitoringRoutes(
   })
   router.get(base + '/:id', async (req, res) => {
     const service = await e.services.findOne(
-      { _id: id(req.params.id) },
+      { ...scope(), _id: id(req.params.id) },
       { projection: { lease: 0, pending: 0 } },
     )
     if (!service) throw missing()
     send(res, service)
   })
   router.get(base + '/:id/history', async (req, res) => {
+    if (!(await e.services.findOne({ ...scope(), _id: id(req.params.id) })))
+      throw missing()
     const serviceId = id(req.params.id).toString()
     const days = req.query.days === '7' ? 7 : req.query.days === '30' ? 30 : 1
-    const filter = {
-      serviceId,
-      at: { $gte: new Date(Date.now() - days * 86400000) },
-    }
-    const [metrics] = await e.history
-      .aggregate([
-        { $match: filter },
-        {
-          $group: {
-            _id: null,
-            total: { $sum: 1 },
-            success: { $sum: { $cond: ['$ok', 1, 0] } },
-            average: { $avg: '$latencyMs' },
-          },
-        },
-      ])
-      .toArray()
-    send(res, {
-      metrics,
-      checks: await e.history
-        .find({ serviceId })
-        .sort({ at: -1 })
-        .limit(50)
-        .toArray(),
-      incidents: await e.incidents
-        .find({ monitorId: serviceId })
-        .select('incidentNumber status')
-        .sort({ createdAt: -1 })
-        .limit(10),
-    })
+    send(res, await e.getHistory(serviceId, days))
   })
   router.patch(base + '/:id', async (req, res) => {
     const changes = parse(
@@ -124,23 +100,16 @@ export function monitoringRoutes(
         .partial(),
       req.body,
     )
-    const result = await e.services.updateOne(
-      {
-        _id: id(req.params.id),
-        pending: { $exists: false },
-        lease: { $exists: false },
-      },
-      {
-        $set: {
-          ...Object.fromEntries(
-            Object.entries(changes).filter(([field]) =>
-              Object.hasOwn(req.body, field),
-            ),
-          ),
-          updatedBy: res.locals.user,
-          updatedAt: new Date(),
-        },
-      },
+    if (!(await e.services.findOne({ ...scope(), _id: id(req.params.id) })))
+      throw missing()
+    const result = await e.updateSettings(
+      id(req.params.id),
+      Object.fromEntries(
+        Object.entries(changes).filter(([field]) =>
+          Object.hasOwn(req.body, field),
+        ),
+      ),
+      res.locals.user,
     )
     if (!result.matchedCount)
       throw new ApiError(
@@ -152,33 +121,12 @@ export function monitoringRoutes(
   })
   for (const action of ['check', 'enable', 'disable']) {
     router.post(base + '/:id/' + action, async (req, res) => {
-      const manual = action === 'check'
-      const result = await e.services.updateOne(
-        {
-          _id: id(req.params.id),
-          enabled: action !== 'enable',
-          ...(manual
-            ? {
-                $or: [
-                  { manualAt: { $exists: false } },
-                  { manualAt: { $lt: new Date(Date.now() - 30000) } },
-                ],
-                lease: { $exists: false },
-                pending: { $exists: false },
-              }
-            : {}),
-        },
-        {
-          $set: manual
-            ? { next: new Date(), manualAt: new Date() }
-            : {
-                enabled: action === 'enable',
-                next: new Date(),
-                updatedBy: res.locals.user,
-                updatedAt: new Date(),
-              },
-          ...(!manual ? { $unset: { lease: '', until: '' } as const } : {}),
-        },
+      if (!(await e.services.findOne({ ...scope(), _id: id(req.params.id) })))
+        throw missing()
+      const result = await e.changeSchedule(
+        id(req.params.id),
+        action,
+        res.locals.user,
       )
       if (!result.matchedCount)
         throw new ApiError(
@@ -210,8 +158,8 @@ export function monitoringRoutes(
       const rows = await e.incidents
         .find(
           req.params.id
-            ? { _id: id(req.params.id) }
-            : { status: { $nin: ['CLOSED', 'CANCELED'] } },
+            ? { ...scope(), _id: id(req.params.id) }
+            : { ...scope(), status: { $nin: ['CLOSED', 'CANCELED'] } },
         )
         .select(
           'incidentNumber priority createdAt resolvedAt firstResponseAt status activity.action activity.timestamp',
@@ -235,7 +183,7 @@ export function monitoringRoutes(
     send(
       res,
       await e.notices
-        .find({ user: res.locals.user })
+        .find({ ...scope(), user: res.locals.user })
         .sort({ at: -1 })
         .limit(50)
         .toArray(),
@@ -244,6 +192,7 @@ export function monitoringRoutes(
   router.get('/notifications/unread-count', async (_, res) =>
     send(res, {
       count: await e.notices.countDocuments({
+        ...scope(),
         user: res.locals.user,
         read: false,
       }),
@@ -251,7 +200,7 @@ export function monitoringRoutes(
   )
   router.patch('/notifications/:id/read', async (req, res) => {
     const result = await e.notices.updateOne(
-      { user: res.locals.user, _id: id(req.params.id) },
+      { ...scope(), user: res.locals.user, _id: id(req.params.id) },
       { $set: { read: true } },
     )
     if (!result.matchedCount) throw missing()
@@ -261,7 +210,7 @@ export function monitoringRoutes(
     send(
       res,
       await e.notices.updateMany(
-        { user: res.locals.user, read: false },
+        { ...scope(), user: res.locals.user, read: false },
         { $set: { read: true } },
       ),
     ),

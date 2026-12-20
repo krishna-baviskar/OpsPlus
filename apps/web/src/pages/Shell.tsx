@@ -1,3 +1,5 @@
+import { OrganisationSwitcher } from './OrganisationGate'
+import { ProjectNav } from './Projects'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { useTheme } from '../services/theme'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
@@ -36,6 +38,7 @@ function Lookup({ close }: { close: () => void }) {
     !!term,
   )
   const items = term === value.trim() ? results.data?.items || [] : []
+  const active = Math.min(index, items.length - 1)
   const navigate = useNavigate()
   return (
     <Modal title="Find an incident" close={close}>
@@ -44,7 +47,7 @@ function Lookup({ close }: { close: () => void }) {
         aria-label="Incident search"
         aria-expanded={!!items.length}
         aria-controls="results"
-        aria-activedescendant={items[index]?._id}
+        aria-activedescendant={items[active]?._id}
         placeholder="Incident number or title…"
         maxLength={100}
         value={value}
@@ -57,13 +60,14 @@ function Lookup({ close }: { close: () => void }) {
           if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
             e.preventDefault()
             select(
-              (index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) %
+              (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) %
                 items.length,
             )
           }
-          if (e.key === 'Enter' && items[index]) {
+          if (e.key === 'Enter' && items[active]) {
+            e.preventDefault()
             close()
-            navigate('/incidents/' + items[index]._id)
+            navigate('/incidents/' + items[active]._id)
           }
         }}
       />
@@ -80,7 +84,7 @@ function Lookup({ close }: { close: () => void }) {
             key={item._id}
             id={item._id}
             role="option"
-            aria-selected={index === i}
+            aria-selected={active === i}
             onClick={close}
             to={'/incidents/' + item._id}
           >
@@ -132,6 +136,12 @@ export default function Shell({ children }: { children: ReactNode }) {
     ['', 'My profile', '/settings/profile', UserRound],
   ] as const
   const title =
+    (pathname === '/team'
+      ? 'Team'
+      : pathname === '/organisation'
+        ? 'Organisation'
+        : '') ||
+    (pathname.startsWith('/projects') ? 'Projects' : '') ||
     links.find((link) => link[2] === pathname)?.[1] ||
     (pathname === '/reliability/notifications'
       ? 'Notifications'
@@ -173,6 +183,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   }, [])
   const nav = (
     <nav aria-label="Workspace">
+      <OrganisationSwitcher />
+      <ProjectNav />
       {links.map(([group, label, path, Icon]) => {
         if (
           (path === '/incidents/new' && !write(user)) ||

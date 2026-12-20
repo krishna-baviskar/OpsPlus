@@ -2,22 +2,8 @@ import { z } from 'zod'
 import { objectId } from '../auth/auth.ts'
 import { levels, priorities, sources, statuses } from './policy.ts'
 
-export const categories = [
-  'Application',
-  'Database',
-  'Network',
-  'Infrastructure',
-  'Authentication',
-  'Deployment',
-  'Security',
-  'Other',
-] as const
-export const environments = [
-  'Production',
-  'Staging',
-  'Development',
-  'Other',
-] as const
+import { categories, environments, incidentLimits } from './contract.ts'
+export { categories, environments }
 export const resolutionCodes = [
   'Code Fix',
   'Configuration Fix',
@@ -38,11 +24,11 @@ const ownership = {
   assignedTo: objectId.nullable().optional(),
 }
 export const creation = z.strictObject({
-  shortDescription: bounded(200),
-  description: bounded(10000),
+  shortDescription: bounded(incidentLimits.summary),
+  description: bounded(incidentLimits.description),
   category: z.enum(categories),
-  subcategory: bounded(100).optional(),
-  serviceName: bounded(100),
+  subcategory: bounded(incidentLimits.subcategory).optional(),
+  serviceName: bounded(incidentLimits.service),
   environment: z.enum(environments),
   impact: levels,
   urgency: levels,

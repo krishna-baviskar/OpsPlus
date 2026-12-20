@@ -1,3 +1,5 @@
+import { parent, local, organisations, roleIn } from '../tenancy.ts'
+import { projects } from '../projects.ts'
 import { randomUUID } from 'node:crypto'
 import { Types, type Connection } from 'mongoose'
 import type { IncidentModels } from '../incidents/model.ts'
@@ -12,6 +14,8 @@ type Sample = Awaited<ReturnType<typeof probe>> & {
   changed: boolean
 }
 export type Monitor = Settings & {
+  organisationId?: string
+  projectId?: string | null
   enabled: boolean
   createdBy: string
   createdAt: Date
@@ -58,8 +62,12 @@ export function engine(
 ) {
   const db = connection.db!
   const services = db.collection<Monitor>('monitors')
-  const history = db.collection<Sample & { serviceId: string }>('checks')
+  const history = db.collection<
+    Sample & { serviceId: string; organisationId?: string }
+  >('checks')
   const notices = db.collection<{
+    organisationId?: string
+    projectId?: string | null
     user: string
     key: string
     title: string
@@ -69,9 +77,105 @@ export function engine(
   }>('notifications')
   const heartbeat = db.collection<{ worker: string; at: Date }>('heartbeats')
   const { incidents } = models
+  const idle = {
+    lease: { $exists: false },
+    pending: { $exists: false },
+  } as const
+  async function getHistory(serviceId: string, days: number) {
+    const filter = {
+      serviceId,
+      at: { $gte: new Date(Date.now() - days * 86400000) },
+    }
+    const [metrics] = await history
+      .aggregate([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            success: { $sum: { $cond: ['$ok', 1, 0] } },
+            average: { $avg: '$latencyMs' },
+          },
+        },
+      ])
+      .toArray()
+    return {
+      metrics,
+      checks: await history
+        .find({ serviceId })
+        .sort({ at: -1 })
+        .limit(50)
+        .toArray(),
+      incidents: await incidents
+        .find({ monitorId: serviceId })
+        .select('incidentNumber status')
+        .sort({ createdAt: -1 })
+        .limit(10),
+    }
+  }
+  function updateSettings(
+    id: Types.ObjectId,
+    changes: Partial<Settings>,
+    user: string,
+  ) {
+    return services.updateOne(
+      {
+        _id: id,
+        ...idle,
+      },
+      {
+        $set: {
+          ...changes,
+          updatedBy: user,
+          updatedAt: new Date(),
+        },
+      },
+    )
+  }
+  function changeSchedule(id: Types.ObjectId, action: string, user: string) {
+    const manual = action === 'check'
+    return services.updateOne(
+      {
+        _id: id,
+        enabled: action !== 'enable',
+        ...(manual
+          ? {
+              $or: [
+                { manualAt: { $exists: false } },
+                { manualAt: { $lt: new Date(Date.now() - 30000) } },
+              ],
+              ...idle,
+            }
+          : {}),
+      },
+      {
+        $set: manual
+          ? { next: new Date(), manualAt: new Date() }
+          : {
+              enabled: action === 'enable',
+              next: new Date(),
+              updatedBy: user,
+              updatedAt: new Date(),
+            },
+        ...(!manual ? { $unset: { lease: '', until: '' } as const } : {}),
+      },
+    )
+  }
   async function init() {
     await Promise.all([
+      users.init(),
+      models.incidents.init(),
+      models.counters.init(),
+    ])
+    await models.counters.updateOne(
+      { _id: 'incidents' },
+      { $setOnInsert: { sequence: 0 } },
+      { upsert: true },
+    )
+    await Promise.all([
       services.createIndex({ endpointUrl: 1 }, { unique: true }),
+      notices.createIndex({ projectId: 1, user: 1, at: -1 }),
+      services.createIndex({ projectId: 1, health: 1 }),
       services.createIndex({ enabled: 1, next: 1 }),
       history.createIndex({ id: 1 }, { unique: true }),
       history.createIndex({ serviceId: 1, at: -1 }),
@@ -96,6 +200,17 @@ export function engine(
       { sort: { next: 1 }, returnDocument: 'after' },
     )
     if (!service) return false
+    const org = parent(service.projectId ?? 'default')
+    if (
+      org &&
+      !(await organisations(connection).findOne({ slug: org, archived: false }))
+    ) {
+      await services.updateOne(
+        { _id: service._id, lease },
+        { $set: { enabled: false }, $unset: { lease: '', until: '' } },
+      )
+      return false
+    }
     const result = await run(service)
     const state = advance(service, result.ok)
     const at = new Date()
@@ -130,7 +245,13 @@ export function engine(
         serviceId = service._id.toString()
       await history.updateOne(
         { id: sample.id },
-        { $setOnInsert: { ...sample, serviceId } },
+        {
+          $setOnInsert: {
+            ...sample,
+            serviceId,
+            organisationId: service.organisationId ?? 'legacy',
+          },
+        },
         { upsert: true },
       )
       const active = {
@@ -149,6 +270,8 @@ export function engine(
           (service.serviceType === 'API' ? 'Backend' : 'Web operations')
         try {
           await incidents.create({
+            organisationId: service.organisationId ?? 'legacy',
+            projectId: service.projectId ?? 'default',
             monitorId: serviceId,
             signalId: sample.id,
             source: 'MONITORING',
@@ -202,23 +325,15 @@ export function engine(
         ['DOWN', 'HEALTHY'].includes(sample.health)
       ) {
         const action = sample.ok ? 'SERVICE_RECOVERED' : 'SERVICE_DOWN_AGAIN'
-        await incidents.updateOne(
+        const outcome = await repository(models).recordAutomation(
+          existing,
           {
-            ...active,
-            _id: existing._id,
-            'activity.eventId': { $ne: sample.id },
-            'activity.179': { $exists: false },
+            ...event(action, 'automation', { timestamp: sample.at }),
+            eventId: sample.id,
           },
-          {
-            $push: {
-              activity: {
-                ...event(action, 'automation', { timestamp: sample.at }),
-                eventId: sample.id,
-              },
-            },
-            $inc: { version: 1 },
-          },
+          'monitoring',
         )
+        if (outcome === 'RETRYABLE_CONFLICT') continue
       }
       await services.updateOne(
         { _id: service._id, 'pending.id': sample.id },
@@ -233,27 +348,44 @@ export function engine(
       .sort({ _id: 1 })
       .limit(50)
       .select(
-        'version status priority createdAt firstResponseAt resolvedAt incidentNumber assignedTo reportedBy activity.eventId activity.action activity.timestamp notifiedVersion',
+        'projectId version status priority createdAt firstResponseAt resolvedAt incidentNumber assignedTo reportedBy activity.eventId activity.action activity.timestamp notifiedVersion',
       )
     const admins = await users
-      .find({ isActive: true, role: 'ADMIN' })
+      .find({ isActive: true, role: 'ADMIN', selfService: { $ne: true } })
       .select('_id')
+    const workspaces = await projects(connection)
+      .find({
+        slug: { $in: [...new Set(batch.map((i) => i.projectId ?? 'default'))] },
+      })
+      .toArray()
+    const tenants = await organisations(connection)
+      .find({
+        archived: false,
+        slug: { $in: workspaces.map((p) => p.organisationId || 'legacy') },
+      })
+      .toArray()
     for (const item of batch) {
+      const project = workspaces.find((p) => p.slug === item.projectId)
+      const org = parent(item.projectId ?? 'default')
+      const tenant = org ? tenants.find((o) => o.slug === org) : undefined
+      const team = tenant?.members.filter(
+        (m) => m.status === 'Active' && roleIn(m, local(item.projectId!)),
+      )
+      if (project?.archived || (org && (!team || !project))) {
+        cursor = item._id
+        continue
+      }
       for (const clock of sla(item)) {
         if (!['AT_RISK', 'BREACHED'].includes(clock.state)) continue
         const key = clock.target + '_' + clock.state
         if (item.activity.some((a) => a.eventId === key)) continue
-        await incidents.updateOne(
+        await repository(models).recordAutomation(
+          item,
           {
-            _id: item._id,
-            version: item.version,
-            'activity.eventId': { $ne: key },
-            'activity.189': { $exists: false },
+            ...event(key, 'automation'),
+            eventId: key,
           },
-          {
-            $push: { activity: { ...event(key, 'automation'), eventId: key } },
-            $inc: { version: 1 },
-          },
+          'sla',
         )
       }
       cursor = item._id
@@ -265,12 +397,31 @@ export function engine(
         )
           continue
         const recipients = new Set([
-          ...admins.map((a) => String(a._id)),
+          ...(team
+            ? team
+                .filter((m) => {
+                  const role = roleIn(m, local(item.projectId!))
+                  return (
+                    role === 'ADMIN' ||
+                    (role === 'REVIEWER' && entry.action === 'RESOLVED')
+                  )
+                })
+                .map((m) => m.id)
+            : admins.map((a) => String(a._id))),
           String(item.assignedTo ?? ''),
           String(item.reportedBy ?? ''),
         ])
         for (const user of recipients) {
-          if (!user) continue
+          if (
+            !user ||
+            (team
+              ? !team.some((m) => m.id === user)
+              : project &&
+                project.slug !== 'default' &&
+                !admins.some((a) => String(a._id) === user) &&
+                !project.members.some((m) => m.id === user))
+          )
+            continue
           const key = item.id + '-' + entry.eventId
           await notices.updateOne(
             { user, key },
@@ -282,6 +433,8 @@ export function engine(
                   item.incidentNumber +
                   ' · ' +
                   entry.action.replaceAll('_', ' '),
+                organisationId: org ?? 'legacy',
+                projectId: item.projectId ?? 'default',
                 incidentId: item.id,
                 at: entry.timestamp,
                 read: false,
@@ -301,6 +454,9 @@ export function engine(
   }
   return {
     init,
+    getHistory,
+    updateSettings,
+    changeSchedule,
     services,
     history,
     heartbeat,

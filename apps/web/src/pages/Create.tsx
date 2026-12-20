@@ -7,28 +7,25 @@ import { useNavigate } from 'react-router'
 import {
   useSession,
   usePeople,
+  useData,
   request,
   type Incident,
 } from '../services/workspace'
 import { Badge, Alert } from '../components/ui/Kit'
-import { priority } from '../../../api/src/modules/incidents/policy'
+import {
+  categories,
+  environments,
+  incidentLimits,
+  priority,
+} from '../../../api/src/modules/incidents/contract'
 const required = (max: number) => z.string().trim().min(1, 'Required').max(max)
 const schema = z.object({
-  shortDescription: required(200),
-  description: required(10000),
-  category: z.enum([
-    'Application',
-    'Database',
-    'Network',
-    'Infrastructure',
-    'Authentication',
-    'Deployment',
-    'Security',
-    'Other',
-  ]),
-  environment: z.enum(['Production', 'Staging', 'Development', 'Other']),
-  serviceName: required(100),
-  subcategory: z.string().trim().max(100),
+  shortDescription: required(incidentLimits.summary),
+  description: required(incidentLimits.description),
+  category: z.enum(categories),
+  environment: z.enum(environments),
+  serviceName: required(incidentLimits.service),
+  subcategory: z.string().trim().max(incidentLimits.subcategory),
   assignmentGroup: z
     .string()
     .regex(
@@ -45,6 +42,10 @@ export default function Create() {
     people = usePeople(),
     navigate = useNavigate(),
     cache = useQueryClient()
+  const chooseProject = session.organisation && session.project === 'all'
+  const projects = useData<
+    { slug: string; name: string; archived: boolean; role: string }[]
+  >('/projects', !!chooseProject)
   const {
     register,
     handleSubmit,
@@ -140,9 +141,32 @@ export default function Create() {
       </label>
     )
   }
+  if (chooseProject)
+    return (
+      <section className="panel projects">
+        <h1>Create incident</h1>
+        <p>Choose the project responsible for this incident.</p>
+        {projects.data
+          ?.filter((p) => !p.archived && ['ENGINEER', 'ADMIN'].includes(p.role))
+          .map((p) => (
+            <button
+              key={p.slug}
+              onClick={() => navigate('/incidents/new#p=' + p.slug)}
+            >
+              {p.name}
+            </button>
+          ))}
+      </section>
+    )
   return (
     <>
       <h1>Create incident</h1>
+      {session.project === 'all' && (
+        <p>
+          New incidents go to the default workspace. Select a project to create
+          one there.
+        </p>
+      )}
       <form
         className="panel fields"
         noValidate

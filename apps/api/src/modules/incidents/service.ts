@@ -1,3 +1,4 @@
+import { tenantId, current, scope, context } from '../projects.ts'
 import type { z } from 'zod'
 import { ApiError, parse } from '../../middleware/api.ts'
 import { permit, type Actor } from '../auth/auth.ts'
@@ -10,7 +11,7 @@ import {
   type verification,
 } from './inputs.ts'
 import type { IncidentModels } from './model.ts'
-import { priority, transitions } from './policy.ts'
+import { priority, transitions, type Status } from './policy.ts'
 import { event, repository } from './repository.ts'
 
 export type GitHubIdentity = {
@@ -23,6 +24,71 @@ export type GitHubIdentity = {
   deliveryId: string
 }
 
+function transitionRole(
+  actor: Pick<Actor, 'id' | 'role'>,
+  record: ActionRecord,
+  target: Status,
+) {
+  if (target === 'CLOSED' || record.status === 'RESOLVED')
+    return ['ADMIN', 'REVIEWER'].includes(actor.role)
+  if (record.status === 'CLOSED' || target === 'CANCELED')
+    return actor.role === 'ADMIN'
+  return canOwn(actor, record)
+}
+type ActionRecord = {
+  status: Status
+  assignedTo?: unknown
+  resolvedBy?: unknown
+}
+function canOwn(actor: Pick<Actor, 'id' | 'role'>, record: ActionRecord) {
+  return (
+    actor.role === 'ADMIN' ||
+    (actor.role === 'ENGINEER' &&
+      (!record.assignedTo || String(record.assignedTo) === actor.id))
+  )
+}
+const labels: Partial<Record<Status, string>> = {
+  IN_PROGRESS: 'Start investigation',
+  CANCELED: 'Cancel incident',
+  RESOLVED: 'Resolve incident',
+  ON_HOLD: 'Put on hold',
+  CLOSED: 'Close incident',
+}
+export function allowedActions(
+  record: ActionRecord,
+  actor: Pick<Actor, 'id' | 'role'>,
+) {
+  const actions: Record<string, string> = {}
+  if (
+    record.status === 'RESOLVED' &&
+    ['ADMIN', 'REVIEWER'].includes(actor.role) &&
+    String(record.resolvedBy) !== actor.id
+  )
+    actions['Review resolution'] = 'verification'
+  const targets = transitions[record.status].toSorted(
+    (left, right) => Number(right === 'RESOLVED') - Number(left === 'RESOLVED'),
+  )
+  for (const target of targets) {
+    if (target === 'VERIFIED' || !transitionRole(actor, record, target))
+      continue
+    const label =
+      target !== 'IN_PROGRESS'
+        ? labels[target]
+        : ((
+            {
+              ON_HOLD: 'Resume investigation',
+              RESOLVED: 'Return to investigation',
+              CLOSED: 'Reopen incident',
+            } as Partial<Record<Status, string>>
+          )[record.status] ?? labels.IN_PROGRESS)
+    if (label) actions[label] = target
+  }
+  if (canOwn(actor, record)) actions['Edit assignment'] = 'assignment'
+  if (['ADMIN', 'ENGINEER'].includes(actor.role))
+    actions['Add work note'] = 'notes'
+  return actions
+}
+
 export function incidentService(models: IncidentModels, users: Users) {
   const { incidents } = models
   const repo = repository(models)
@@ -32,9 +98,21 @@ export function incidentService(models: IncidentModels, users: Users) {
     if (
       id &&
       !(await users.exists({
-        _id: id,
+        ...(tenantId()
+          ? {
+              _id: {
+                $in: context.getStore()?.members?.includes(id) ? [id] : [],
+              },
+            }
+          : {
+              selfService: { $ne: true },
+              ...(context.getStore()?.members &&
+              !context.getStore()?.members?.includes(id)
+                ? { role: 'ADMIN' }
+                : { role: { $in: ['ADMIN', 'ENGINEER'] } }),
+              _id: id,
+            }),
         isActive: true,
-        role: { $in: ['ADMIN', 'ENGINEER'] },
       }))
     ) {
       throw new ApiError(
@@ -64,6 +142,8 @@ export function incidentService(models: IncidentModels, users: Users) {
       ...input,
       incidentNumber: await repo.nextNumber(),
       priority: priority(input.impact, input.urgency),
+      organisationId: tenantId() ?? 'legacy',
+      projectId: current(),
       source: 'MANUAL',
       status: 'NEW',
       createdBy: actor.id,
@@ -81,9 +161,15 @@ export function incidentService(models: IncidentModels, users: Users) {
     return repo.publicRecord(incident)
   }
 
-  async function createFromGithub(body: unknown, github: GitHubIdentity) {
+  async function createFromGithub(
+    body: unknown,
+    github: GitHubIdentity,
+    projectId = 'default',
+  ) {
     const input = parse(creation, body)
     const identity = {
+      projectId:
+        projectId === 'default' ? { $in: ['default', null] } : projectId,
       'github.repositoryId': github.repositoryId,
       'github.issueId': github.issueId,
     }
@@ -94,6 +180,10 @@ export function incidentService(models: IncidentModels, users: Users) {
       const incident = await incidents.create({
         ...input,
         github,
+        organisationId: projectId.includes('~')
+          ? projectId.split('~')[0]
+          : 'legacy',
+        projectId,
         incidentNumber: await repo.nextNumber(),
         priority: priority(input.impact, input.urgency),
         source: 'GITHUB',
@@ -215,11 +305,15 @@ export function incidentService(models: IncidentModels, users: Users) {
       )
     }
 
-    if (toStatus === 'CLOSED' || record.status === 'RESOLVED')
-      permit(actor, 'ADMIN', 'REVIEWER')
-    else if (record.status === 'CLOSED' || toStatus === 'CANCELED')
-      permit(actor, 'ADMIN')
-    else canInvestigate(actor, record)
+    if (!transitionRole(actor, record, toStatus)) {
+      if (
+        actor.role === 'ENGINEER' &&
+        record.assignedTo &&
+        String(record.assignedTo) !== actor.id
+      )
+        canInvestigate(actor, record)
+      throw new ApiError(403, 'FORBIDDEN', 'This action is not permitted.')
+    }
 
     const now = new Date()
     const fields: Record<string, unknown> = { status: toStatus }
@@ -370,7 +464,9 @@ export function incidentService(models: IncidentModels, users: Users) {
 
   async function activity(actor: Actor, id: string) {
     permit(actor, 'ADMIN', 'ENGINEER', 'REVIEWER')
-    const record = await incidents.findById(id).select('activity')
+    const record = await incidents
+      .findOne({ ...scope(), _id: id })
+      .select('activity')
     if (!record)
       throw new ApiError(404, 'INCIDENT_NOT_FOUND', 'Incident not found.')
     return record.activity
@@ -386,7 +482,13 @@ export function incidentService(models: IncidentModels, users: Users) {
     activity,
     list: repo.list,
     stats: repo.stats,
-    detail: async (id: string) => repo.publicRecord(await repo.get(id)),
+    detail: async (id: string, actor: Actor) => {
+      const record = await repo.get(id)
+      return {
+        ...repo.publicRecord(record),
+        allowedActions: allowedActions(record, actor),
+      }
+    },
   }
 }
 export type IncidentService = ReturnType<typeof incidentService>

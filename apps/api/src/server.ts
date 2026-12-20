@@ -12,7 +12,10 @@ async function start() {
     level: config.LOG_LEVEL,
     redact: ['password', 'uri', 'authorization', 'cookie'],
   })
-  const database = openDatabase(config.MONGODB_URI)
+  const database = openDatabase(
+    config.MONGODB_URI,
+    config.NODE_ENV === 'production',
+  )
   database.on('connected', () => logger.info('MongoDB connected'))
   database.on('disconnected', () => logger.warn('MongoDB disconnected'))
   database.on('error', (error: Error) =>
