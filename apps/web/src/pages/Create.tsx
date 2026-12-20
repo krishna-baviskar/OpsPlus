@@ -130,7 +130,7 @@ export default function Create() {
             ))}
           </select>
         ) : name === 'description' ? (
-          <textarea rows={5} {...props} />
+          <textarea rows={3} {...props} />
         ) : (
           <input {...props} />
         )}
@@ -144,24 +144,30 @@ export default function Create() {
   }
   if (chooseProject)
     return (
-      <section className="panel projects">
+      <div className="desk">
         <h1>Create incident</h1>
-        <p>Choose the project responsible for this incident.</p>
-        {projects.data
-          ?.filter((p) => !p.archived && ['ENGINEER', 'ADMIN'].includes(p.role))
-          .map((p) => (
-            <button
-              key={p.slug}
-              onClick={() => navigate('/incidents/new#p=' + p.slug)}
-            >
-              {p.name}
-            </button>
-          ))}
-      </section>
+        <section className="panel desk-stack">
+          <p>Choose the project responsible for this incident.</p>
+          {projects.data
+            ?.filter(
+              (p) => !p.archived && ['ENGINEER', 'ADMIN'].includes(p.role),
+            )
+            .map((p) => (
+              <button
+                key={p.slug}
+                onClick={() => navigate('/incidents/new#p=' + p.slug)}
+              >
+                {p.name}
+              </button>
+            ))}
+        </section>
+      </div>
     )
   return (
-    <>
-      <h1>Create incident</h1>
+    <div className="desk incident-compose">
+      <div className="desk-head">
+        <h1>Create incident</h1>
+      </div>
       {session.project === 'all' && (
         <p>
           New incidents go to the default workspace. Select a project to create
@@ -169,48 +175,56 @@ export default function Create() {
         </p>
       )}
       <form
-        className="panel fields"
+        className="incident-layout"
         noValidate
         onSubmit={handleSubmit(async (values) => {
           if (!save.isPending)
             await save.mutateAsync(values).catch(() => undefined)
         })}
       >
-        <h2 className="wide">Incident information</h2>
-        {field('shortDescription', 'Short description')}
-        {field('description', 'Detailed description')}
-        {field('category', 'Category', schema.shape.category.options)}
-        {field('subcategory', 'Subcategory (optional)')}
-        {field('serviceName', 'Affected service')}
-        {field('environment', 'Environment', schema.shape.environment.options)}
-        <h2 className="wide">
-          Impact assessment{' '}
-          <Badge value={priority(watch('impact'), watch('urgency'))} />
-        </h2>
-        {field('impact', 'Impact', ['High', 'Medium', 'Low'])}
-        {field('urgency', 'Urgency', ['High', 'Medium', 'Low'])}
-        <h2 className="wide">Ownership</h2>
-        <label>
-          Assigned to
-          <select {...register('assignedTo')}>
-            <option value="">Unassigned</option>
-            {people.data
-              ?.filter(
-                (p) =>
-                  session.user.role === 'ADMIN' || p.id === session.user.id,
-              )
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        {session.user.role === 'ADMIN' &&
-          field('assignmentGroup', 'Assignment group (optional)')}
+        <section className="panel desk-grid">
+          <h2 className="wide">Incident information</h2>
+          {field('shortDescription', 'Short description')}
+          {field('description', 'Detailed description')}
+          {field('category', 'Category', schema.shape.category.options)}
+          {field('subcategory', 'Subcategory (optional)')}
+          {field('serviceName', 'Affected service')}
+          {field(
+            'environment',
+            'Environment',
+            schema.shape.environment.options,
+          )}
+        </section>
+        <section className="panel desk-grid">
+          <h2 className="wide">
+            Impact assessment{' '}
+            <Badge value={priority(watch('impact'), watch('urgency'))} />
+          </h2>
+          {field('impact', 'Impact', ['High', 'Medium', 'Low'])}
+          {field('urgency', 'Urgency', ['High', 'Medium', 'Low'])}
+          <h2 className="wide">Ownership</h2>
+          <label>
+            Assigned to
+            <select {...register('assignedTo')}>
+              <option value="">Unassigned</option>
+              {people.data
+                ?.filter(
+                  (p) =>
+                    session.user.role === 'ADMIN' || p.id === session.user.id,
+                )
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {session.user.role === 'ADMIN' &&
+            field('assignmentGroup', 'Assignment group (optional)')}
+        </section>
         {people.error && <Alert error={people.error} retry={people.refetch} />}
         {save.error && <Alert error={save.error} />}
-        <div className="wide actions">
+        <div className="desk-actions incident-actions">
           <button className="primary" disabled={isSubmitting || save.isPending}>
             <Pending
               busy={isSubmitting || save.isPending}
@@ -230,6 +244,6 @@ export default function Create() {
           </button>
         </div>
       </form>
-    </>
+    </div>
   )
 }

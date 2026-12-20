@@ -70,7 +70,7 @@ export async function journey({
       await click('Create Project')
       await page.getByRole('heading', { name: 'fixtures/' + slug }).waitFor()
       await page
-        .getByText(/Completed ·/)
+        .getByText('Completed', { exact: true })
         .first()
         .waitFor({ timeout: 35000 })
       if (name === 'ULTRON') {
@@ -83,6 +83,37 @@ export async function journey({
             .count(),
           0,
         )
+        await shot('repository')
+        await click('Add another repository')
+        const picker = page.getByRole('dialog')
+        await picker.waitFor()
+        const started = page.waitForResponse((r) =>
+          r.url().endsWith('/github/start'),
+        )
+        await picker.getByRole('button', { name: 'Connect GitHub' }).click()
+        const grant = (await (await started).json()).data
+        const nonce = new URL(grant.url).searchParams.get('state')
+        assert.equal(
+          (
+            await fetch(
+              api +
+                '/integrations/github/callback?state=' +
+                nonce +
+                '&installation_id=77&code=fixture',
+            )
+          ).status,
+          200,
+        )
+        await picker.getByText('fixtures/ultron (connected)').waitFor()
+        await picker.getByLabel('fixtures/evenity').check()
+        await picker.getByRole('searchbox').fill('ultron')
+        await picker.getByText('1 selected').waitFor()
+        assert.equal(await picker.getByRole('checkbox').count(), 0)
+        await picker.getByRole('searchbox').clear()
+        await shot('picker')
+        await picker
+          .getByRole('button', { name: 'Cancel', exact: true })
+          .click()
         await page.getByRole('link', { name: /View GitHub issues/ }).click()
         await page
           .getByText(/Search results missing/)

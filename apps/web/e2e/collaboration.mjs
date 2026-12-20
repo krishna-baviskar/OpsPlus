@@ -132,6 +132,10 @@ try {
   await p
     .getByRole('heading', { name: 'Project settings', exact: true })
     .waitFor()
+  await field(p, 'Project name').fill('Evenity draft')
+  await button(p, 'Synchronization')
+  await button(p, 'General')
+  assert.equal(await field(p, 'Project name').inputValue(), 'Evenity draft')
   await link(p, 'Team')
   await field(p, 'Project filter').selectOption('ultron')
   await shot(p, 'project-members')
@@ -218,7 +222,9 @@ try {
   await shot(guest, 'switched')
 
   await link(p, 'My profile')
+  await button(p, 'Password')
   await text(p, 'Account security')
+  await button(p, 'Recovery')
   await shot(p, 'account')
   await field(p, 'Confirm current password').fill(password)
   await field(p, 'Security question').fill('What was the next secret phrase?')

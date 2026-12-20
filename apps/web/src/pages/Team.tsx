@@ -1,3 +1,5 @@
+import { SettingsNav } from '../components/ui/SettingsNav'
+import { useLocation } from 'react-router'
 import { Pending, Signal } from '../components/ui/Kit'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -658,6 +660,7 @@ function AccessDialog({
 export function OrganisationSettings() {
   const s = useSession(),
     q = useOrg()
+  const [tab, select] = useState('General')
   const [action, ask] = useState(''),
     [busy, wait] = useState(false),
     [error, fail] = useState('')
@@ -697,40 +700,88 @@ export function OrganisationSettings() {
     }
   }
   return (
-    <div className="projects">
-      <h1>Organisation settings</h1>
-      <div className="project-row">
-        <Link to="/team">Members</Link>
-        <Link to="/team?tab=invites">Invitations</Link>
-        <Link to="/projects">Projects and GitHub integrations</Link>
-        <Link to="/settings/profile">Account security</Link>
+    <div className="desk" key={org.slug}>
+      <div className="desk-head">
+        <h1>Organisation settings</h1>
+        <div className="desk-line">
+          <strong>{org.name}</strong>
+          <span className="desk-pill">{org.role}</span>
+        </div>
       </div>
-      <form className="panel projects" onSubmit={submit}>
-        <h2>
-          {org.name} / {org.role}
-        </h2>
-        {(['name', 'description', 'website', 'size', 'logo'] as const).map(
-          (k) => (
-            <label key={k}>
-              {k}
+      <SettingsNav
+        items={[
+          'General',
+          'Members',
+          'Activity',
+          ...(org.role === 'OWNER' ? ['Advanced'] : []),
+        ]}
+        active={tab}
+        select={select}
+      />
+      <section hidden={tab !== 'Members'} className="panel desk-stack">
+        <h2>Members and invitations</h2>
+        <div className="desk-line">
+          <Link to="/team">Members</Link>
+          <Link to="/team?tab=invites">Invitations</Link>
+        </div>
+      </section>
+      <form
+        hidden={tab !== 'General'}
+        className="panel desk-grid"
+        onSubmit={submit}
+      >
+        <h2 className="wide">Organisation details</h2>
+        {(
+          [
+            ['name', 'Organisation name'],
+            ['size', 'Organisation size'],
+            ['website', 'Website'],
+            ['logo', 'Logo URL'],
+            ['description', 'Description'],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k} className={k === 'description' ? 'wide' : ''}>
+            {label}
+            {k === 'description' ? (
+              <textarea
+                rows={3}
+                name={k}
+                disabled={!admin}
+                defaultValue={org[k]}
+              />
+            ) : (
               <input name={k} disabled={!admin} defaultValue={org[k]} />
-            </label>
-          ),
-        )}
-        {admin && (
-          <button className="primary" disabled={busy}>
-            <Pending busy={busy} label="Saving organisation…">
-              Save organisation
-            </Pending>
-          </button>
-        )}
+            )}
+          </label>
+        ))}
+        <div className="wide desk-foot">
+          <div className="desk-line">
+            <Link to="/projects">Projects and GitHub integrations</Link>
+            <Link to="/settings/profile?tab=password">Account security</Link>
+          </div>
+          {admin && (
+            <div className="desk-actions">
+              <button type="reset" disabled={busy}>
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                <Pending busy={busy} label="Saving organisation...">
+                  Save organisation
+                </Pending>
+              </button>
+            </div>
+          )}
+        </div>
       </form>
       {!action && error && <p role="alert">{error}</p>}
-      <Timeline org={org} />
-      {org.role === 'OWNER' && (
-        <div className="project-row">
-          <button onClick={() => ask('transfer')}>Transfer ownership</button>
-          <button onClick={() => ask('archive')}>Archive organisation</button>
+      {tab === 'Activity' && <Timeline org={org} />}
+      {org.role === 'OWNER' && tab === 'Advanced' && (
+        <div className="panel desk-stack">
+          <h2>Ownership and archiving</h2>
+          <div className="desk-line">
+            <button onClick={() => ask('transfer')}>Transfer ownership</button>
+            <button onClick={() => ask('archive')}>Archive organisation</button>
+          </div>
         </div>
       )}
       {action && (
@@ -788,6 +839,12 @@ export function Account() {
     [busy, wait] = useState(false)
   const [saving, setSaving] = useState('')
   const [newKey, showKey] = useState('')
+  const location = useLocation()
+  const [tab, select] = useState(
+    new URLSearchParams(location.search).get('tab') === 'password'
+      ? 'Password'
+      : 'Profile',
+  )
   const nav = useNavigate()
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -835,11 +892,39 @@ export function Account() {
   if (q.error) return <Alert error={q.error} retry={q.refetch} />
   if (!q.data) return <Loading shape="form" label="account settings" />
   return (
-    <div className="projects">
-      <h1>{q.data.name}</h1>
-      <p>{s.user.email}</p>
-      <p> Account / {s.user.role} / Active</p>
-      <form className="panel projects" onSubmit={submit}>
+    <div className="desk">
+      <div className="desk-head">
+        <div className="desk-line">
+          <span className="desk-avatar" aria-hidden>
+            {q.data.name
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((n) => n[0])
+              .join('')
+              .toUpperCase()}
+          </span>
+          <div>
+            <h1>{q.data.name}</h1>
+            <p>{s.user.email}</p>
+          </div>
+          <span className="desk-pill">{s.user.role}</span>
+          <span className="desk-pill positive">Active</span>
+        </div>
+        <button onClick={() => s.signOut()}>Sign out</button>
+      </div>
+      <SettingsNav
+        active={tab}
+        select={(v) => {
+          fail('')
+          select(v)
+        }}
+        items={['Profile', 'Memberships', 'Password', 'Recovery']}
+      />
+      <form
+        hidden={tab !== 'Profile'}
+        className="panel desk-profile"
+        onSubmit={submit}
+      >
         <label>
           Full name
           <input
@@ -855,7 +940,7 @@ export function Account() {
           </Pending>
         </button>
       </form>
-      <section className="panel">
+      <section hidden={tab !== 'Memberships'} className="panel desk-stack">
         <h2>Memberships</h2>
         {s.legacy && <p>Legacy workspace</p>}
         {s.organisations?.map((o) => (
@@ -868,7 +953,11 @@ export function Account() {
         ))}
         <Link to="/invitations">Review invitations</Link>
       </section>
-      <form className="panel projects" onSubmit={submit}>
+      <form
+        hidden={tab !== 'Password'}
+        className="panel desk-stack desk-secret"
+        onSubmit={submit}
+      >
         <h2>Account security</h2>
         <Secret label="Current password" name="currentPassword" />
         <Secret label="New password" name="password" fresh />
@@ -890,7 +979,8 @@ export function Account() {
       </form>
       <form
         key={String(q.data.securityQuestion) + Boolean(newKey)}
-        className="panel projects"
+        hidden={tab !== 'Recovery'}
+        className="panel desk-stack desk-secret"
         onSubmit={submit}
       >
         <h2>Security question</h2>
@@ -910,7 +1000,6 @@ export function Account() {
         </Modal>
       )}
       {error && <p role="alert">{error}</p>}
-      <button onClick={() => s.signOut()}>Sign out</button>
     </div>
   )
 }

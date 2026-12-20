@@ -1,3 +1,5 @@
+import { SettingsNav } from '../components/ui/SettingsNav'
+import { MoreHorizontal, RefreshCw } from 'lucide-react'
 import { Pending, Signal } from '../components/ui/Kit'
 import { useState, useEffect, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
@@ -243,11 +245,12 @@ export default function Projects() {
     return <Wizard people={people.data || []} />
   if (section && p)
     return (
-      <div className="projects">
-        <div className="project-row">
+      <div className="projects project-page">
+        <div className="project-crumb">
           <Link to="/projects">Projects</Link> / <h1>{p.name}</h1>
+          <span className="desk-pill positive">Active</span>
         </div>
-        <div className="project-row">
+        <div className="project-links">
           {[
             'dashboard',
             ...(session.organisation ? ['team'] : []),
@@ -258,10 +261,18 @@ export default function Projects() {
             'reliability/slas',
             'reliability/notifications',
           ].map((path) => (
-            <Link key={path} to={projectUrl(p, path)}>
+            <Link
+              key={path}
+              aria-current={path === 'projects/' + section ? 'page' : undefined}
+              to={projectUrl(p, path)}
+            >
               {path === 'team'
-                ? 'MEMBERS'
-                : path.split('/').pop()?.toUpperCase()}
+                ? 'Members'
+                : path
+                    .split('/')
+                    .pop()
+                    ?.replace(/^./, (c) => c.toUpperCase())
+                    .replace('Slas', 'SLAs')}
             </Link>
           ))}
         </div>
@@ -282,10 +293,12 @@ export default function Projects() {
         ) : section === 'issues' ? (
           <IssueList p={p} />
         ) : (
-          <>
-            <Repositories key={p.slug} p={p} />
-            {admin && <Wizard p={p} people={people.data || []} />}
-          </>
+          <ProjectSettings
+            key={p.slug}
+            p={p}
+            admin={admin}
+            people={people.data || []}
+          />
         )}
       </div>
     )
@@ -392,7 +405,56 @@ export default function Projects() {
     </div>
   )
 }
-function Wizard({ p, people }: { p?: Project; people: Person[] }) {
+function ProjectSettings({
+  p,
+  admin,
+  people,
+}: {
+  p: Project
+  admin: boolean
+  people: Person[]
+}) {
+  const s = useSession()
+  const location = useLocation()
+  const [tab, select] = useState(
+    p.repos.length || location.state?.urls || !admin ? 'GitHub' : 'General',
+  )
+  const advanced = s.membership?.role !== 'MEMBER' && p.slug !== 'default'
+  const active = admin ? tab : 'GitHub'
+  return (
+    <div className="desk">
+      <h2>Project settings</h2>
+      {admin && (
+        <SettingsNav
+          items={[
+            'General',
+            'GitHub',
+            'Synchronization',
+            'Members',
+            ...(advanced ? ['Advanced'] : []),
+          ]}
+          active={active}
+          select={select}
+        />
+      )}
+      <div hidden={active !== 'GitHub'}>
+        <Repositories p={p} />
+      </div>
+      {admin && <Wizard p={p} people={people} tab={active} select={select} />}
+    </div>
+  )
+}
+function Wizard({
+  p,
+  people,
+  tab,
+  select,
+}: {
+  p?: Project
+  people: Person[]
+  tab?: string
+  select?: (v: string) => void
+}) {
   const s = useSession(),
     nav = useNavigate(),
     cache = useQueryClient()
@@ -418,6 +480,11 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
   async function save(event?: FormEvent) {
     event?.preventDefault()
     if (busy) return
+    if (p && (!name.trim() || !labels.trim())) {
+      select?.(!name.trim() ? 'General' : 'Synchronization')
+      fail(!name.trim() ? 'Enter a project name.' : 'Enter an eligible label.')
+      return
+    }
     if (!p && step < 4) {
       if (
         step === 0 &&
@@ -493,8 +560,12 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
     }
   }
   return (
-    <form className="panel projects" onSubmit={save}>
-      <h1>{p ? 'Project settings' : 'New Project'}</h1>
+    <form
+      hidden={tab === 'GitHub'}
+      className={p ? 'panel desk-stack' : 'panel projects'}
+      onSubmit={save}
+    >
+      {!p && <h1>New Project</h1>}
       {!p && (
         <div className="project-row">
           {steps.map((v, i) => (
@@ -504,8 +575,20 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
           ))}
         </div>
       )}
-      <section className="projects" key={step}>
-        {(p || step === 0) && (
+      <section
+        className={p ? 'desk-grid project-fields' : 'projects'}
+        key={step}
+      >
+        {tab === 'Advanced' && (
+          <>
+            <h2>Archive project</h2>
+            <p className="wide">
+              Archiving stops monitoring and synchronization. Historical records
+              are retained.
+            </p>
+          </>
+        )}
+        {(p ? tab === 'General' : step === 0) && (
           <>
             <h2>General</h2>
             <label>
@@ -599,7 +682,7 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
             <p>Optional. Leave the list empty to continue without GitHub.</p>
           </>
         )}
-        {(p || step === 2) && (
+        {(p ? tab === 'Synchronization' : step === 2) && (
           <>
             <h2>Synchronization</h2>
             {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
@@ -638,7 +721,7 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
             </label>
           </>
         )}
-        {(p || step === 3) && (
+        {(p ? tab === 'Members' : step === 3) && (
           <>
             <h2>Members and permissions</h2>
             {s.organisation && (
@@ -722,13 +805,17 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
         )}
       </section>
       {error && <p role="alert">{error}</p>}
-      <div className="project-row">
+      <div className={p ? 'desk-actions' : 'project-row'}>
         {step > 0 && (
           <button type="button" onClick={() => go(step - 1)}>
             Back
           </button>
         )}
-        <button className="primary" disabled={busy}>
+        <button
+          hidden={tab === 'Advanced' || (tab === 'Members' && !!s.organisation)}
+          className="primary"
+          disabled={busy}
+        >
           {busy ? (
             <Signal>{stage}</Signal>
           ) : p ? (
@@ -739,11 +826,14 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
             'Continue'
           )}
         </button>
-        {p && s.membership?.role !== 'MEMBER' && slug !== 'default' && (
-          <button type="button" onClick={() => ask(true)}>
-            Archive project
-          </button>
-        )}
+        {p &&
+          tab === 'Advanced' &&
+          s.membership?.role !== 'MEMBER' &&
+          slug !== 'default' && (
+            <button type="button" onClick={() => ask(true)}>
+              Archive project
+            </button>
+          )}
       </div>
       {confirm && (
         <Modal title="Archive project?" close={() => ask(false)}>
@@ -829,9 +919,14 @@ export function Access({
   const s = useSession()
   const [message, set] = useState('')
   const [opening, open] = useState(false)
+  const [search, find] = useState('')
+  const matches = approved.filter((n) =>
+    n.toLowerCase().includes(search.trim().toLowerCase()),
+  )
   async function start(existing: boolean) {
     if (opening) return
     open(true)
+    find('')
     grant('')
     allow([])
     set('Opening GitHub…')
@@ -921,28 +1016,48 @@ export function Access({
         {(opening || (!!ticket && !approved.length)) && <Signal />}
         {message || (approved.length ? 'Access verified' : '')}
       </p>
-      {approved.map((n) => {
-        const url = 'https://github.com/' + n
-        if (validUrls(url, connectedNames))
-          return <p key={n}>{n} (connected)</p>
-        return (
-          <label key={n}>
-            <input
-              type="checkbox"
-              checked={lines(urls).some((v) => validUrls(v, [n]))}
-              onChange={(e) =>
-                change(
-                  (e.target.checked
-                    ? [...lines(urls), url]
-                    : lines(urls).filter((v) => !validUrls(v, [n]))
-                  ).join('\n'),
-                )
-              }
-            />
-            {n}
-          </label>
-        )
-      })}
+      {approved.length > 0 && (
+        <label className="repo-search">
+          Search repositories
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => find(e.target.value)}
+            placeholder="Filter by owner or repository"
+          />
+        </label>
+      )}
+      {approved.length > 0 && (
+        <div
+          className="repo-results"
+          role="group"
+          aria-label="Available repositories"
+        >
+          {!matches.length && <p>No matching repositories.</p>}
+          {matches.map((n) => {
+            const url = 'https://github.com/' + n
+            if (validUrls(url, connectedNames))
+              return <p key={n}>{n} (connected)</p>
+            return (
+              <label key={n}>
+                <input
+                  type="checkbox"
+                  checked={lines(urls).some((v) => validUrls(v, [n]))}
+                  onChange={(e) =>
+                    change(
+                      (e.target.checked
+                        ? [...lines(urls), url]
+                        : lines(urls).filter((v) => !validUrls(v, [n]))
+                      ).join('\n'),
+                    )
+                  }
+                />
+                {n}
+              </label>
+            )
+          })}
+        </div>
+      )}
     </>
   )
 }
@@ -1002,27 +1117,60 @@ function Repositories({ p }: { p: Project }) {
     }
   }
   return (
-    <section className="panel projects">
-      <h2>
-        <Github /> GitHub integration
-      </h2>
-      {connectedNames.length > 0 && (
-        <Link to={projectUrl(p, 'projects/issues')}>
-          View GitHub issues ({p.issues})
-        </Link>
+    <section className="panel desk-stack repo-panel">
+      <div className="desk-foot repo-top">
+        <h2>
+          <Github size={19} /> GitHub integration
+        </h2>
+        <div className="desk-line">
+          {connectedNames.length > 0 && (
+            <Link to={projectUrl(p, 'projects/issues')}>
+              View GitHub issues ({p.issues})
+            </Link>
+          )}
+          {s.user.role === 'ADMIN' && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                set('')
+                setAdding(true)
+              }}
+            >
+              <Plus size={16} />
+              {connectedNames.length
+                ? 'Add another repository'
+                : 'Add repository'}
+            </button>
+          )}
+        </div>
+      </div>
+      {!p.repos.length && (
+        <p>No repositories connected. Connect GitHub to import issues.</p>
       )}
-      {busy && <Signal>{operation}</Signal>}
+      {busy && !adding && <Signal>{operation}</Signal>}
       {p.repos.map((r) => (
-        <article key={r.id}>
-          <h2>{r.name}</h2>
-          {syncing(r) && <progress aria-label={'Synchronizing ' + r.name} />}
-          <p role="status">
-            {r.status} · {r.count || 0} processed ·{' '}
-            {r.last
-              ? 'Last success ' + new Date(r.last).toLocaleString()
-              : 'No successful sync'}{' '}
-            {r.error}
-          </p>
+        <article key={r.id} className="repo-row">
+          <div className="repo-info">
+            <div className="desk-line">
+              <h3>{r.name}</h3>
+              <span
+                className={
+                  'desk-pill ' + (r.status === 'Completed' ? 'positive' : '')
+                }
+              >
+                {syncing(r) && <Signal />}
+                {r.status}
+              </span>
+            </div>
+            <p role="status">
+              {r.count || 0} processed &middot;{' '}
+              {r.last
+                ? 'Last sync ' + new Date(r.last).toLocaleString()
+                : 'No successful sync'}{' '}
+              {r.error}
+            </p>
+          </div>
           {s.user.role === 'ADMIN' &&
             (['Disconnected', 'Reconnect'].includes(r.status) ? (
               <button
@@ -1034,13 +1182,14 @@ function Repositories({ p }: { p: Project }) {
                 Reconnect repository
               </button>
             ) : (
-              <div className="project-row">
+              <div className="desk-line repo-actions">
                 <button
                   disabled={
                     busy || (r.status === 'Synchronizing' && !r.resumeDue)
                   }
                   onClick={() => run(r, 'sync')}
                 >
+                  <RefreshCw size={15} />
                   {syncing(r)
                     ? r.status === 'Synchronizing' && !r.resumeDue
                       ? 'Syncing...'
@@ -1050,9 +1199,34 @@ function Repositories({ p }: { p: Project }) {
                 <button disabled={busy} onClick={() => run(r, 'refresh')}>
                   Refresh metadata
                 </button>
-                <button disabled={busy} onClick={() => ask(r)}>
-                  Disconnect
-                </button>
+                <details
+                  className="repo-more"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.currentTarget.open = false
+                      e.currentTarget.querySelector('summary')?.focus()
+                    }
+                  }}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget))
+                      e.currentTarget.open = false
+                  }}
+                >
+                  <summary aria-label={'More actions for ' + r.name}>
+                    <MoreHorizontal size={18} aria-hidden />
+                  </summary>
+                  <button
+                    disabled={busy}
+                    onClick={(e) => {
+                      const menu = e.currentTarget.closest('details')!
+                      menu.open = false
+                      menu.querySelector('summary')?.focus()
+                      ask(r)
+                    }}
+                  >
+                    Disconnect
+                  </button>
+                </details>
               </div>
             ))}
         </article>
@@ -1081,33 +1255,60 @@ function Repositories({ p }: { p: Project }) {
           </p>
         ))}
       </details>
-      {s.user.role === 'ADMIN' && connectedNames.length > 0 && (
-        <button disabled={busy} onClick={() => setAdding(!adding)}>
-          {adding ? 'Hide repository picker' : 'Add another repository'}
-        </button>
+      {s.user.role === 'ADMIN' && adding && (
+        <Modal
+          title="Add GitHub repositories"
+          close={() => {
+            setAdding(false)
+            set('')
+          }}
+        >
+          <div className="repo-picker">
+            <label>
+              Add repositories, one GitHub URL per line
+              <textarea value={urls} onChange={(e) => change(e.target.value)} />
+            </label>
+            <Access
+              connectedNames={connectedNames}
+              {...{
+                slug: p.slug,
+                urls,
+                change,
+                ticket,
+                grant,
+                approved,
+                allow,
+              }}
+            />
+            {busy && <Signal>{operation}</Signal>}
+            {error && <p role="alert">{error}</p>}
+          </div>
+          <div className="desk-foot picker-footer">
+            <span>{lines(pending).length} selected</span>
+            <div className="desk-actions">
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setAdding(false)
+                  set('')
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                className="primary"
+                disabled={
+                  busy || !ticket || !pending || !validUrls(pending, approved)
+                }
+                onClick={() => run()}
+              >
+                Add selected
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
-      {s.user.role === 'ADMIN' && (!connectedNames.length || adding) && (
-        <>
-          <label>
-            Add repositories, one GitHub URL per line
-            <textarea value={urls} onChange={(e) => change(e.target.value)} />
-          </label>
-          <Access
-            connectedNames={connectedNames}
-            {...{ slug: p.slug, urls, change, ticket, grant, approved, allow }}
-          />
-          <button
-            className="primary"
-            disabled={
-              busy || !ticket || !pending || !validUrls(pending, approved)
-            }
-            onClick={() => run()}
-          >
-            Add repositories
-          </button>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
+      {!adding && error && <p role="alert">{error}</p>}
     </section>
   )
 }

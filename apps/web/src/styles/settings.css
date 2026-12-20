@@ -1,0 +1,448 @@
+﻿/* Local layout rules for settings and incident creation. */
+.overview :is(.desk, .project-page) {
+  width: min(100%, 1200px);
+  margin-inline: auto;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font:
+    14px/1.5 'Inter Variable',
+    system-ui,
+    sans-serif;
+}
+.overview .desk [hidden] {
+  display: none;
+}
+.desk :where(div, section, form, label, article, select, input, textarea) {
+  min-width: 0;
+}
+.overview :is(.desk, .project-page) h1 {
+  font-size: clamp(23px, 2vw, 28px);
+  letter-spacing: -0.04em;
+  line-height: 1.25;
+  margin: 0;
+}
+.overview .desk h2 {
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+}
+.overview .desk .panel {
+  padding: 20px;
+  margin: 0;
+  border-radius: 18px;
+  min-width: 0;
+}
+.desk-head,
+.desk-foot,
+.desk-actions,
+.desk-line,
+.project-crumb,
+.project-links,
+.settings-nav,
+.repo-picker .project-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-start;
+}
+.desk-line,
+.desk-head,
+.desk-foot,
+.project-crumb,
+.repo-info {
+  overflow-wrap: anywhere;
+}
+.desk-head,
+.desk-foot {
+  justify-content: space-between;
+  gap: 14px;
+}
+.desk-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.desk-foot:not(.repo-top) {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 3px;
+}
+.desk-avatar {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  background: linear-gradient(135deg, #8457ef, #4721ca);
+  font-weight: 650;
+  color: white;
+  border-radius: 17px;
+}
+.desk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 30px;
+  color: var(--link);
+  background: color-mix(in srgb, var(--link) 9%, transparent);
+}
+.desk-pill.positive {
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 10%, transparent);
+}
+.desk-pill.positive:before {
+  content: '';
+  background: currentColor;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.project-crumb .desk-pill {
+  margin-left: auto;
+}
+.project-links {
+  gap: 4px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.project-links a {
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 550;
+  border-bottom: 2px solid transparent;
+}
+.overview .project-links a:not([aria-current]) {
+  color: var(--soft);
+}
+.project-links a[aria-current],
+.project-links a:hover {
+  border-color: var(--link);
+}
+.settings-nav {
+  gap: 4px;
+  padding: 4px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--glass);
+}
+.overview .content .desk button:not(.toast) {
+  border-radius: 10px;
+  min-height: 38px;
+  font: inherit;
+  font-weight: 560;
+  font-size: 13px;
+  padding: 8px 14px;
+  gap: 7px;
+}
+.overview .content .desk .settings-nav button {
+  background: none;
+  color: var(--soft);
+  box-shadow: none;
+  min-height: 34px;
+  padding: 6px 12px;
+}
+.overview .content .desk .settings-nav button:hover {
+  background: var(--frost);
+}
+.overview .content .desk .settings-nav button[aria-pressed='true'] {
+  color: var(--link);
+  background: var(--popup);
+  box-shadow: 0 1px 5px #29245a1c;
+}
+.overview .desk :is(button, summary) svg {
+  width: 16px;
+  height: 16px;
+}
+.desk-stack,
+.desk-grid,
+.desk-profile,
+.incident-layout,
+.repo-picker {
+  display: grid;
+  align-content: start;
+  gap: 14px 18px;
+}
+.desk-stack,
+.repo-picker {
+  grid-template-columns: minmax(0, 1fr);
+}
+.desk .panel p {
+  margin: 0;
+}
+.desk .panel .repo-info p {
+  margin-top: 4px;
+}
+.desk .desk-secret > button {
+  margin-block: 4px;
+}
+.desk-stack > button {
+  justify-self: start;
+}
+.desk-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.desk-profile {
+  grid-template-columns: minmax(0, 460px) auto;
+  justify-content: start;
+  align-items: end;
+}
+.project-fields > :is(h2, p, .project-row, label:has(textarea)) {
+  grid-column: 1/-1;
+}
+.project-fields .project-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr 2fr;
+  gap: 16px;
+}
+.desk .project-fields label:has([type='checkbox']) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.desk .project-fields [type='checkbox'] {
+  flex: none;
+}
+.overview .desk label {
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.overview .desk :is(input:not([type='checkbox']), textarea, select) {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin: 5px 0 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 400;
+  font-size: 14px;
+}
+.overview .desk textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+.desk .desk-secret {
+  max-width: 640px;
+  gap: 10px;
+}
+.overview .desk .inputIcon input:not([type='checkbox']) {
+  margin: 0;
+  padding: 10px 46px;
+}
+.desk .inputIcon > svg {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.overview .content .desk .inputIcon button {
+  top: 50%;
+  transform: translateY(-50%);
+  right: 2px;
+  padding: 8px;
+  box-shadow: none;
+  background: none;
+}
+.desk-secret small,
+.repo-info p,
+.picker-footer span {
+  font-size: 13px;
+  color: var(--soft);
+}
+.overview .desk .repo-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border: 1px solid var(--line);
+  background: var(--frost);
+  border-radius: 13px;
+  padding: 14px;
+}
+.repo-info h3 {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.repo-info p {
+  margin-top: 4px;
+}
+.repo-more {
+  position: relative;
+}
+.repo-more summary {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  cursor: pointer;
+  border-radius: 10px;
+  background: var(--frost);
+  list-style: none;
+}
+.overview .desk .repo-more button {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 3;
+  background: var(--popup);
+  color: var(--bad);
+  box-shadow: 0 6px 24px #10172a20;
+}
+.desk .repo-panel summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.overview .desk dialog:has(.repo-picker) {
+  width: min(620px, 94vw);
+  max-height: 92dvh;
+  background: var(--popup);
+}
+.repo-picker {
+  max-height: calc(92dvh - 175px);
+  overflow: auto;
+  padding: 4px;
+  gap: 10px;
+}
+.repo-picker p:empty {
+  display: none;
+}
+.repo-results {
+  max-height: min(32dvh, 300px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.repo-results :is(p, label) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.repo-results label:hover,
+.repo-results label:has(:checked) {
+  background: color-mix(in srgb, var(--link) 8%, transparent);
+}
+.repo-results input {
+  flex: none;
+}
+.desk .picker-footer {
+  margin-top: 12px;
+}
+.incident-layout {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+}
+.incident-layout > .desk-grid:nth-child(2) > label:nth-last-of-type(-n + 2) {
+  grid-column: 1/-1;
+}
+.incident-layout > .desk-grid:nth-child(2) > label:nth-of-type(2) {
+  grid-column: auto;
+}
+.incident-layout > .desk-grid h2:not(:first-child) {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.incident-layout > .desk-grid h2 {
+  justify-content: space-between;
+}
+.incident-layout > :not(section) {
+  grid-column: 1/-1;
+}
+@media (min-width: 1050px) {
+  .incident-compose .incident-actions {
+    grid-row: 1;
+    align-self: center;
+    justify-self: end;
+  }
+  .incident-compose .incident-layout {
+    display: contents;
+  }
+  .overview .desk.incident-compose {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+  .incident-compose > p,
+  .incident-compose .incident-layout > [role='alert'] {
+    grid-column: 1/-1;
+  }
+  .incident-compose .incident-layout > .incident-actions {
+    grid-column: 2;
+  }
+}
+@media (max-width: 1049px) {
+  .incident-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .overview .desk .panel {
+    padding: 15px;
+  }
+  .desk-grid,
+  .desk-profile,
+  .project-fields .project-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .desk-profile > button {
+    justify-self: start;
+  }
+  .overview .desk :is(input:not([type='checkbox']), textarea, select) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .overview .content .desk button:not(.toast),
+  .desk .repo-more summary,
+  .repo-results label {
+    min-height: 44px;
+  }
+  .overview .content .desk .settings-nav button {
+    padding: 7px 10px;
+  }
+  .settings-nav {
+    width: 100%;
+  }
+  .settings-nav button {
+    flex: auto;
+  }
+  .settings-nav:has(button:nth-child(4):last-child) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .overview .content .desk .settings-nav button {
+    min-height: 44px;
+  }
+  .desk .repo-picker .project-row {
+    gap: 6px;
+  }
+  .desk .picker-footer {
+    gap: 6px;
+  }
+  .desk .picker-footer .desk-actions {
+    flex: 1 0 auto;
+  }
+  .project-links {
+    gap: 4px 12px;
+  }
+  .desk .repo-row .repo-actions {
+    gap: 6px;
+  }
+  .overview .content .desk .repo-actions button {
+    padding: 7px 9px;
+  }
+  .desk dialog:has(.repo-picker) > div {
+    padding: 14px;
+  }
+  .repo-picker {
+    max-height: calc(92dvh - 210px);
+  }
+}

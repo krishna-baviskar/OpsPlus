@@ -11,6 +11,7 @@ import '@fontsource-variable/inter'
 import './styles/theme.css'
 import './styles/workspace.css'
 import './styles/glass.css'
+import './styles/settings.css'
 
 const App = lazy(() => import('./App').then(({ App }) => ({ default: App })))
 const root = document.getElementById('root')
