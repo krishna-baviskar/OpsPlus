@@ -72,7 +72,7 @@ function Lookup({ close }: { close: () => void }) {
         }}
       />
       {term && results.isPending ? (
-        <Loading />
+        <Loading shape="rows" label="matching incidents" />
       ) : results.error ? (
         <Alert error={results.error} />
       ) : term && !items.length ? (
@@ -108,6 +108,9 @@ function Alerts() {
       to="/reliability/notifications"
     >
       <Bell aria-hidden="true" />
+      {unread.isLoading && (
+        <span className="op-count" aria-label="Loading notification count" />
+      )}
       {!!unread.data?.count && (
         <b>{unread.data.count > 99 ? '99+' : unread.data.count}</b>
       )}

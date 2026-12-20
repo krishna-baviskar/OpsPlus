@@ -1,4 +1,4 @@
-﻿import { mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { createHmac, randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 export async function journey({
@@ -13,7 +13,8 @@ export async function journey({
   logout,
   db,
 }) {
-  const folder = root + 'docs/screenshots/projects/'
+  const folder =
+    process.env.PROJECT_SCREENSHOTS || root + 'docs/screenshots/projects/'
   mkdirSync(folder, { recursive: true })
   const shot = async (name) => {
     await page.waitForTimeout(420)

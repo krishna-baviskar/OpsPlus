@@ -294,12 +294,11 @@ export default function Explorer() {
             )}
           </div>
         )}
-        {result.error ? (
-          <Alert error={result.error} retry={result.refetch} />
-        ) : result.data ? (
+        {result.error && <Alert error={result.error} retry={result.refetch} />}
+        {result.error && !result.data ? null : result.data ? (
           <Table full queue={queue} items={result.data.items} />
         ) : (
-          <Loading />
+          <Loading shape="table" label="incidents" />
         )}
         {page && (
           <div className="tools">

@@ -1,3 +1,4 @@
+import { Pending } from '../components/ui/Kit'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -211,7 +212,12 @@ export default function Create() {
         {save.error && <Alert error={save.error} />}
         <div className="wide actions">
           <button className="primary" disabled={isSubmitting || save.isPending}>
-            {isSubmitting ? 'Creating…' : 'Create incident'}
+            <Pending
+              busy={isSubmitting || save.isPending}
+              label="Creating incident…"
+            >
+              Create incident
+            </Pending>
           </button>
           <button
             type="button"

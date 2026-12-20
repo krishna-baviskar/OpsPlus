@@ -1,3 +1,4 @@
+import { SectionLoadingState } from '../components/ui/Loading'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import {
   lazy,
@@ -315,7 +316,9 @@ function Deferred({ children, id }: { children: ReactNode; id: string }) {
   }, [])
   return (
     <div id={id} tabIndex={-1} className="deferred">
-      <Suspense fallback={<p role="status">Loading demonstration...</p>}>
+      <Suspense
+        fallback={<SectionLoadingState shape="hero" label="demonstration" />}
+      >
         {ready && children}
       </Suspense>
     </div>

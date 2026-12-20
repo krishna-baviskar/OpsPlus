@@ -1,4 +1,5 @@
-﻿import { useState, type FormEvent } from 'react'
+import { Pending, Signal } from '../components/ui/Kit'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { request, useSession, useData, type User } from '../services/workspace'
 import { Modal, Loading, Alert } from '../components/ui/Kit'
@@ -83,8 +84,19 @@ export function OrganisationSummary() {
   const s = useSession(),
     q = useOrg(),
     list = useData<Project[]>('/projects', !!s.organisation)
-  if (!s.organisation || s.project !== 'all' || !q.data || !list.data)
-    return null
+  if (!s.organisation || s.project !== 'all') return null
+  if (!q.data || !list.data)
+    return q.error || list.error ? (
+      <Alert
+        error={q.error || list.error || new Error('Workspace unavailable')}
+        retry={() => {
+          void q.refetch()
+          void list.refetch()
+        }}
+      />
+    ) : (
+      <Loading shape="cards" label="organisation summary" />
+    )
   const o = q.data,
     rows = list.data.filter((v) => !v.archived),
     repos = rows.flatMap((p) => p.repos)
@@ -147,8 +159,8 @@ export function Team() {
     [busy, wait] = useState(false)
   if (!s.organisation)
     return <p>Select an organisation to manage team access.</p>
-  if (q.error) return <Alert error={q.error} />
-  if (!q.data) return <Loading />
+  if (q.error) return <Alert error={q.error} retry={q.refetch} />
+  if (!q.data) return <Loading shape="people" label="team members" />
   const org = q.data,
     admin = org.role !== 'MEMBER',
     manageable = org.projects.filter((v) => v.role === 'ADMIN')
@@ -180,7 +192,7 @@ export function Team() {
       (!role || role === i.role || i.projects.some((g) => g.role === role)),
   )
   async function change() {
-    if (!pending) return
+    if (!pending || busy) return
     wait(true)
     fail('')
     try {
@@ -414,7 +426,9 @@ export function Team() {
         <Modal title="Update invitation?" close={() => ask(undefined)}>
           <p>The previous link will stop working.</p>
           <button disabled={busy} onClick={change}>
-            Confirm {pending.action}
+            <Pending busy={busy} label="Updating invitation…">
+              Confirm {pending.action}
+            </Pending>
           </button>
         </Modal>
       )}
@@ -486,6 +500,7 @@ function AccessDialog({
     [message, write] = useState('')
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (busy) return
     if (!review) {
       confirm(true)
       return
@@ -622,13 +637,19 @@ function AccessDialog({
         )}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
-          {busy
-            ? 'Saving…'
-            : review
-              ? person
-                ? 'Confirm changes'
-                : 'Send invitation'
-              : 'Review access'}
+          {busy ? (
+            <Signal>
+              {person ? 'Updating access…' : 'Creating invitation…'}
+            </Signal>
+          ) : review ? (
+            person ? (
+              'Confirm changes'
+            ) : (
+              'Send invitation'
+            )
+          ) : (
+            'Review access'
+          )}
         </button>
       </form>
     </Modal>
@@ -642,12 +663,13 @@ export function OrganisationSettings() {
     [error, fail] = useState('')
   if (!s.organisation)
     return <Link to="/organisations/new">Create organisation</Link>
-  if (q.error) return <Alert error={q.error} />
-  if (!q.data) return <Loading />
+  if (q.error) return <Alert error={q.error} retry={q.refetch} />
+  if (!q.data) return <Loading shape="form" label="organisation settings" />
   const org = q.data,
     admin = org.role !== 'MEMBER'
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy) return
     wait(true)
     fail('')
     try {
@@ -697,7 +719,9 @@ export function OrganisationSettings() {
         )}
         {admin && (
           <button className="primary" disabled={busy}>
-            Save organisation
+            <Pending busy={busy} label="Saving organisation…">
+              Save organisation
+            </Pending>
           </button>
         )}
       </form>
@@ -741,7 +765,11 @@ export function OrganisationSettings() {
             )}
             <Secret label="Current password" name="password" />
             {error && <p role="alert">{error}</p>}
-            <button disabled={busy}>Confirm {action}</button>
+            <button disabled={busy}>
+              <Pending busy={busy} label="Updating organisation…">
+                Confirm {action}
+              </Pending>
+            </button>
           </form>
         </Modal>
       )}
@@ -758,14 +786,23 @@ export function Account() {
     }>('/auth/profile')
   const [error, fail] = useState(''),
     [busy, wait] = useState(false)
+  const [saving, setSaving] = useState('')
   const [newKey, showKey] = useState('')
   const nav = useNavigate()
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy) return
     wait(true)
     fail('')
     const body = Object.fromEntries(new FormData(e.currentTarget))
     try {
+      setSaving(
+        body.question !== undefined
+          ? 'security'
+          : body.name !== undefined
+            ? 'profile'
+            : 'password',
+      )
       if (body.question !== undefined) {
         const form = e.currentTarget
         const result = await request<{ recoveryKey: string }>(
@@ -795,8 +832,8 @@ export function Account() {
       wait(false)
     }
   }
-  if (q.error) return <Alert error={q.error} />
-  if (!q.data) return <Loading />
+  if (q.error) return <Alert error={q.error} retry={q.refetch} />
+  if (!q.data) return <Loading shape="form" label="account settings" />
   return (
     <div className="projects">
       <h1>{q.data.name}</h1>
@@ -812,7 +849,11 @@ export function Account() {
             maxLength={100}
           />
         </label>
-        <button disabled={busy}>Save profile</button>
+        <button disabled={busy}>
+          <Pending busy={busy && saving === 'profile'} label="Saving…">
+            Save profile
+          </Pending>
+        </button>
       </form>
       <section className="panel">
         <h2>Memberships</h2>
@@ -833,7 +874,11 @@ export function Account() {
         <Secret label="New password" name="password" fresh />
         <Secret label="Confirm password" name="confirmPassword" fresh />
         <p>Changing your password signs you out on every device.</p>
-        <button disabled={busy}>Change password</button>
+        <button disabled={busy}>
+          <Pending busy={busy && saving === 'password'} label="Saving…">
+            Change password
+          </Pending>
+        </button>
         {q.data.securityEvents
           ?.slice(-5)
           .reverse()
@@ -852,7 +897,11 @@ export function Account() {
         <p>Saving a question replaces your previous answer and recovery key.</p>
         <Secret label="Confirm current password" name="confirmIdentity" />
         <RecoverySetup current={q.data.securityQuestion} />
-        <button disabled={busy}>Save security question</button>
+        <button disabled={busy}>
+          <Pending busy={busy && saving === 'security'} label="Saving…">
+            Save security question
+          </Pending>
+        </button>
       </form>
       {newKey && (
         <Modal title="Recovery updated" close={() => showKey('')}>

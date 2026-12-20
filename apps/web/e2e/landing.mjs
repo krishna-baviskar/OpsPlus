@@ -3,7 +3,7 @@ import { preview } from 'vite'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
-const dest = 'docs/screenshots/landing'
+const dest = process.env.LANDING_SCREENSHOTS || 'docs/screenshots/landing'
 mkdirSync(dest, { recursive: true })
 const server = await preview({
   root: 'apps/web',

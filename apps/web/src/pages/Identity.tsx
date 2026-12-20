@@ -1,4 +1,5 @@
-﻿import { useEffect, useState, type FormEvent } from 'react'
+import { Pending, Signal } from '../components/ui/Kit'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import {
   Eye,
@@ -285,8 +286,14 @@ export default function Identity({ session }: { session?: Session }) {
                   <InvitationDetails invite={invite} />
                   {session ? (
                     session.user.email === invite.email ? (
-                      <button className="primary" disabled={busy}>
-                        Accept invitation
+                      <button
+                        className="primary"
+                        aria-busy={busy}
+                        disabled={busy}
+                      >
+                        <Pending busy={busy} label="Joining organisation…">
+                          Accept invitation
+                        </Pending>
                       </button>
                     ) : (
                       <button type="button" onClick={() => session.signOut()}>
@@ -303,7 +310,7 @@ export default function Identity({ session }: { session?: Session }) {
                   )}
                 </>
               ) : (
-                !error && <p role="status">Checking invitation…</p>
+                !error && <Signal>Checking invitation…</Signal>
               )
             ) : (
               <>
@@ -377,17 +384,28 @@ export default function Identity({ session }: { session?: Session }) {
                 {signup && <RecoverySetup />}
                 <button
                   className="primary"
+                  aria-busy={busy}
                   disabled={busy || Boolean(signup && token && !invite)}
                 >
-                  {busy
-                    ? 'Working…'
-                    : signup
-                      ? 'Create Account'
-                      : reset
-                        ? 'Reset password'
-                        : emailReset
-                          ? 'Send email'
-                          : 'Continue'}
+                  {busy ? (
+                    <Signal>
+                      {signup
+                        ? 'Creating your account…'
+                        : reset
+                          ? 'Resetting password…'
+                          : emailReset
+                            ? 'Requesting email…'
+                            : 'Checking recovery key…'}
+                    </Signal>
+                  ) : signup ? (
+                    'Create Account'
+                  ) : reset ? (
+                    'Reset password'
+                  ) : emailReset ? (
+                    'Send email'
+                  ) : (
+                    'Continue'
+                  )}
                   <ArrowRight />
                 </button>
                 {forgot && (canEmail || !!question) && (

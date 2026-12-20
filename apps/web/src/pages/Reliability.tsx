@@ -1,3 +1,4 @@
+import { Pending } from '../components/ui/Kit'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -36,7 +37,25 @@ function Feed<T>({
   const query = useData<T>(path, true, 15000)
   if (query.error && !query.data)
     return <Alert error={query.error} retry={() => query.refetch()} />
-  if (!query.data) return <Loading />
+  if (!query.data)
+    return (
+      <Loading
+        shape={
+          path.includes('notification')
+            ? 'timeline'
+            : path.includes('sla')
+              ? 'sla'
+              : 'monitor'
+        }
+        label={
+          path.includes('notification')
+            ? 'notifications'
+            : path.includes('sla')
+              ? 'service levels'
+              : 'monitoring data'
+        }
+      />
+    )
   return (
     <>
       {query.error && (
@@ -101,7 +120,14 @@ function Controls({ service }: { service?: Service }) {
             disabled={action.isPending || !service.enabled}
             onClick={() => action.mutate({ path: path + '/check' })}
           >
-            Run check now
+            <Pending
+              busy={
+                action.isPending && action.variables.path.endsWith('/check')
+              }
+              label="Requesting check…"
+            >
+              Run check now
+            </Pending>
           </button>
           <button
             disabled={action.isPending}
@@ -111,7 +137,14 @@ function Controls({ service }: { service?: Service }) {
               })
             }
           >
-            {service.enabled ? 'Disable' : 'Enable'}
+            <Pending
+              busy={
+                action.isPending && !action.variables.path.endsWith('/check')
+              }
+              label="Updating service…"
+            >
+              {service.enabled ? 'Disable' : 'Enable'}
+            </Pending>
           </button>
         </>
       )}
@@ -216,7 +249,9 @@ function Controls({ service }: { service?: Service }) {
             </label>
             {action.error && <Alert error={action.error} />}
             <button className="primary" disabled={action.isPending}>
-              Save
+              <Pending busy={action.isPending} label="Saving service…">
+                Save
+              </Pending>
             </button>
           </form>
         </Modal>
@@ -367,9 +402,17 @@ export default function Reliability() {
       <section className="panel">
         <h1>Notifications</h1>
         <button
+          disabled={action.isPending}
           onClick={() => action.mutate({ path: '/notifications/read-all' })}
         >
-          Mark all read
+          <Pending
+            busy={
+              action.isPending && action.variables.path.endsWith('/read-all')
+            }
+            label="Updating inbox…"
+          >
+            Mark all read
+          </Pending>
         </button>
         {action.error && <Alert error={action.error} />}
         <Feed<Notice[]> path="/notifications">
@@ -385,6 +428,7 @@ export default function Reliability() {
                   <Time date={n.at} />
                   {!n.read && (
                     <button
+                      disabled={action.isPending}
                       onClick={() =>
                         action.mutate({
                           path: '/notifications/' + n._id + '/read',
@@ -392,7 +436,16 @@ export default function Reliability() {
                         })
                       }
                     >
-                      Mark read
+                      <Pending
+                        busy={
+                          action.isPending &&
+                          action.variables.path ===
+                            '/notifications/' + n._id + '/read'
+                        }
+                        label="Updating…"
+                      >
+                        Mark read
+                      </Pending>
                     </button>
                   )}
                 </div>

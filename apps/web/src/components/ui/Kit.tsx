@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { X, RefreshCw } from 'lucide-react'
+import { X } from 'lucide-react'
 import { pretty } from '../../services/workspace'
 export function Brand() {
   return (
@@ -41,26 +41,12 @@ export function Time({ date }: { date?: string }) {
     <>—</>
   )
 }
-export function Loading() {
-  return (
-    <div className="skeleton" role="status">
-      Loading…
-    </div>
-  )
-}
-export function Alert({ error, retry }: { error: Error; retry?: () => void }) {
-  return (
-    <div className="alert" role="alert">
-      {error.message}{' '}
-      {retry && (
-        <button onClick={retry}>
-          <RefreshCw />
-          Retry
-        </button>
-      )}
-    </div>
-  )
-}
+export {
+  SectionLoadingState as Loading,
+  LoadingErrorState as Alert,
+  InlineLoadingIndicator as Signal,
+  ButtonLoadingState as Pending,
+} from './Loading'
 export function Modal({
   title,
   close,

@@ -223,7 +223,15 @@ function ActivityChart({ items }: { items: Incident[] }) {
     </section>
   )
 }
-function Overview({ data, items }: { data: Stats; items?: Incident[] }) {
+function Overview({
+  data,
+  items,
+  failed,
+}: {
+  data: Stats
+  items?: Incident[]
+  failed: boolean
+}) {
   const navigate = useNavigate()
   const { total, byStatus, byPriority } = data
   const cards = [
@@ -281,7 +289,11 @@ function Overview({ data, items }: { data: Stats; items?: Incident[] }) {
         ) : (
           <section className="panel">
             <h2>Incident activity</h2>
-            <p>Waiting for recent incident data</p>
+            {failed ? (
+              <p>Recent incident data unavailable.</p>
+            ) : (
+              <Loading shape="timeline" label="incident activity" />
+            )}
           </section>
         )}
         <section className="panel insights">
@@ -340,11 +352,14 @@ export default function Dashboard() {
   const data = stats.data
   return (
     <>
-      {stats.error ? (
-        <Alert error={stats.error} retry={stats.refetch} />
-      ) : data ? (
+      {stats.error && <Alert error={stats.error} retry={stats.refetch} />}
+      {stats.error && !data ? null : data ? (
         <>
-          <Overview data={data} items={recent.data?.items} />
+          <Overview
+            data={data}
+            items={recent.data?.items}
+            failed={!!recent.error}
+          />
           <div className="charts">
             <Distribution
               field="status"
@@ -364,7 +379,7 @@ export default function Dashboard() {
           </div>
         </>
       ) : (
-        <Loading />
+        <Loading shape="metrics" label="operational overview" />
       )}
       <div className="actions">
         {' '}
@@ -395,12 +410,11 @@ export default function Dashboard() {
           <h2>Recent incidents</h2>
           <Link to="/incidents">View all incidents</Link>
         </div>
-        {recent.error ? (
-          <Alert error={recent.error} retry={recent.refetch} />
-        ) : recent.data ? (
+        {recent.error && <Alert error={recent.error} retry={recent.refetch} />}
+        {recent.error && !recent.data ? null : recent.data ? (
           <Table items={recent.data.items.slice(0, 6)} />
         ) : (
-          <Loading />
+          <Loading shape="table" label="recent incidents" />
         )}
       </section>
     </>

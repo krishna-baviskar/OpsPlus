@@ -1,4 +1,5 @@
-﻿import { useState, useEffect, type FormEvent } from 'react'
+import { Pending, Signal } from '../components/ui/Kit'
+import { useState, useEffect, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { FolderKanban, Plus, Github } from 'lucide-react'
@@ -98,8 +99,12 @@ export function ProjectNav() {
         <span>Projects</span>
       </Link>
       <details>
-        <summary>
-          {selected?.name || (project === 'all' ? 'All Projects' : project)}
+        <summary aria-busy={q.isLoading}>
+          {q.isLoading ? (
+            <Signal>Projects</Signal>
+          ) : (
+            selected?.name || (project === 'all' ? 'All Projects' : project)
+          )}
         </summary>
         <input
           aria-label="Search projects"
@@ -211,8 +216,8 @@ export default function Projects() {
     [filter, select] = useState('Active'),
     [order, sort] = useState('Name'),
     [grid, toggle] = useState(true)
-  if (q.error) return <Alert error={q.error} />
-  if (!q.data) return <Loading />
+  if (q.error && !q.data) return <Alert error={q.error} retry={q.refetch} />
+  if (!q.data) return <Loading shape="cards" label="projects" />
   const rows = q.data.filter((p) => !p.archived)
   const p = rows.find((v) => v.slug === session.project),
     admin = session.user.role === 'ADMIN'
@@ -282,6 +287,7 @@ export default function Projects() {
     <div className="projects">
       <div className="project-row">
         <h1>Projects</h1>
+        {q.error && <Alert error={q.error} retry={q.refetch} />}
         {admin && session.membership?.role !== 'MEMBER' && (
           <Link className="button primary" to="/projects/new">
             <Plus /> New Project
@@ -390,8 +396,10 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
   const [approved, allow] = useState<string[]>([])
   const existing = useData<Project[]>('/projects')
   const steps = ['General', 'GitHub', 'Synchronization', 'Members', 'Review']
+  const [stage, report] = useState('')
   async function save(event?: FormEvent) {
     event?.preventDefault()
+    if (busy) return
     if (!p && step < 4) {
       if (
         step === 0 &&
@@ -411,6 +419,7 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
       go(step + 1)
       return
     }
+    report(p ? 'Saving settings…' : 'Creating project…')
     wait(true)
     fail('')
     try {
@@ -430,12 +439,13 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
         undefined,
         p ? 'PATCH' : 'POST',
       )
+      report('Refreshing projects…')
       await cache.invalidateQueries({
         queryKey: ['workspace', s.user.id, '/projects'],
       })
       if (!p && urls.trim() && ticket) {
         try {
-          await connect(s, slug, urls, ticket)
+          await connect(s, slug, urls, ticket, report)
         } catch (e) {
           nav('/projects/settings#p=' + slug, {
             state: { urls, message: (e as Error).message },
@@ -701,13 +711,15 @@ function Wizard({ p, people }: { p?: Project; people: Person[] }) {
           </button>
         )}
         <button className="primary" disabled={busy}>
-          {busy
-            ? 'Saving…'
-            : p
-              ? 'Save settings'
-              : step === 4
-                ? 'Create Project'
-                : 'Continue'}
+          {busy ? (
+            <Signal>{stage}</Signal>
+          ) : p ? (
+            'Save settings'
+          ) : step === 4 ? (
+            'Create Project'
+          ) : (
+            'Continue'
+          )}
         </button>
         {p && s.membership?.role !== 'MEMBER' && slug !== 'default' && (
           <button type="button" onClick={() => ask(true)}>
@@ -757,9 +769,18 @@ export async function connect(
   slug: string,
   urls: string,
   ticket: string,
+  report?: (message: string) => void,
 ) {
   const errors: string[] = []
-  for (const url of lines(urls)) {
+  const repositories = lines(urls)
+  for (const [index, url] of repositories.entries()) {
+    report?.(
+      'Connecting repository ' +
+        (index + 1) +
+        ' of ' +
+        repositories.length +
+        '…',
+    )
     try {
       await request('/projects/' + slug + '/repositories', s, { url, ticket })
     } catch (e) {
@@ -787,7 +808,10 @@ export function Access({
 }) {
   const s = useSession()
   const [message, set] = useState('')
+  const [opening, open] = useState(false)
   async function start(existing: boolean) {
+    if (opening) return
+    open(true)
     grant('')
     allow([])
     set('Opening GitHub…')
@@ -802,20 +826,32 @@ export function Access({
       set('Complete access in GitHub. Allow pop-ups if no tab opens.')
     } catch (e) {
       set((e as Error).message)
+    } finally {
+      open(false)
     }
   }
   useEffect(() => {
     if (!ticket || approved.length) return
-    let active = true
+    let active = true,
+      checking = false
+    const abort = new AbortController()
     const timer = setInterval(async () => {
+      if (checking) return
+      checking = true
       try {
         const result = await request<{ status: string; choices: string[] }>(
           '/integrations/github/choices',
           s,
           { ticket, projectId: slug },
+          abort.signal,
         )
         if (!active) return
         if (result.status === 'Ready') {
+          if (!result.choices.length) {
+            grant('')
+            set('No authorised repositories found. Check access and try again.')
+            return
+          }
           allow(result.choices)
           set('Access verified. Choose repositories below.')
         }
@@ -828,21 +864,24 @@ export function Access({
           grant('')
           set('Access check failed or expired. Reconnect to GitHub.')
         }
+      } finally {
+        checking = false
       }
     }, 2500)
     return () => {
       active = false
+      abort.abort()
       clearInterval(timer)
     }
   }, [ticket, slug, s, approved, grant, allow])
   return (
     <>
       <div className="project-row">
-        <button type="button" onClick={() => start(false)}>
+        <button type="button" disabled={opening} onClick={() => start(false)}>
           <Github />
           Connect GitHub
         </button>
-        <button type="button" onClick={() => start(true)}>
+        <button type="button" disabled={opening} onClick={() => start(true)}>
           Use existing installation
         </button>
         {ticket && (
@@ -859,6 +898,7 @@ export function Access({
         )}
       </div>
       <p role="status">
+        {(opening || (!!ticket && !approved.length)) && <Signal />}
         {message || (approved.length ? 'Access verified' : '')}
       </p>
       {approved.map((n) => {
@@ -898,7 +938,18 @@ function Repositories({ p }: { p: Project }) {
   const history = useData<
     { at: string; name: string; status: string; count: number }[]
   >(prefix + '/sync-jobs', true, 10000)
+  const [operation, showOperation] = useState('')
   async function run(r?: Repo, action?: string) {
+    if (busy) return
+    showOperation(
+      action === 'sync'
+        ? 'Queueing synchronization…'
+        : action === 'refresh'
+          ? 'Refreshing metadata…'
+          : r
+            ? 'Disconnecting repository…'
+            : 'Connecting repositories…',
+    )
     set('')
     wait(true)
     ask(undefined)
@@ -906,7 +957,7 @@ function Repositories({ p }: { p: Project }) {
       if (r)
         await request(prefix + '/repositories/' + r.id + '/' + action, s, {})
       else {
-        await connect(s, p.slug, urls, ticket)
+        await connect(s, p.slug, urls, ticket, showOperation)
         change('')
       }
     } catch (e) {
@@ -923,6 +974,7 @@ function Repositories({ p }: { p: Project }) {
       <h2>
         <Github /> GitHub integration
       </h2>
+      {busy && <Signal>{operation}</Signal>}
       {p.repos.map((r) => (
         <article key={r.id}>
           <h2>{r.name}</h2>
@@ -949,7 +1001,9 @@ function Repositories({ p }: { p: Project }) {
                 <button disabled={busy} onClick={() => run(r, 'refresh')}>
                   Refresh metadata
                 </button>
-                <button onClick={() => ask(r)}>Disconnect</button>
+                <button disabled={busy} onClick={() => ask(r)}>
+                  Disconnect
+                </button>
               </div>
             ))}
         </article>
@@ -967,6 +1021,10 @@ function Repositories({ p }: { p: Project }) {
       )}
       <details>
         <summary>Synchronization history</summary>
+        {history.error && (
+          <Alert error={history.error} retry={history.refetch} />
+        )}
+        {history.isPending && <Loading shape="timeline" label="sync history" />}
         {history.data?.map((h, i) => (
           <p key={i}>
             {new Date(h.at).toLocaleString()} · {h.name} · {h.status} ·{' '}
@@ -1045,7 +1103,10 @@ function IssueList({
     filter(next)
     set(1)
   }
+  const [converting, convertBusy] = useState(false)
   async function convert() {
+    if (converting) return
+    convertBusy(true)
     try {
       const result = await request<{ incidentId: string }>(
         path + '/' + selected?.id + '/convert',
@@ -1056,12 +1117,16 @@ function IssueList({
     } catch (e) {
       fail((e as Error).message)
       choose(undefined)
+    } finally {
+      convertBusy(false)
     }
   }
   if (activity)
     return (
       <details className="panel projects" open>
         <summary>GitHub activity</summary>
+        {q.error && <Alert error={q.error} retry={q.refetch} />}
+        {q.isPending && <Loading shape="timeline" label="GitHub activity" />}
         {q.data?.items.slice(0, 6).map((i) => (
           <article key={i.id + i.synced}>
             <Link to="/projects/issues">
@@ -1119,9 +1184,9 @@ function IssueList({
         <button onClick={() => q.refetch()}>Refresh</button>
       </div>
       {q.error ? (
-        <Alert error={q.error} />
+        <Alert error={q.error} retry={q.refetch} />
       ) : !q.data ? (
-        <Loading />
+        <Loading shape="table" label="GitHub issues" />
       ) : !q.data.items.length ? (
         <p role="status">
           No matching issues. Check repository access and synchronization in
@@ -1204,7 +1269,11 @@ function IssueList({
             This incident will follow the {p.name} resolution and verification
             workflow.
           </p>
-          <button onClick={convert}>Create incident</button>
+          <button disabled={converting} onClick={convert}>
+            <Pending busy={converting} label="Creating incident…">
+              Create incident
+            </Pending>
+          </button>
         </Modal>
       )}
     </section>

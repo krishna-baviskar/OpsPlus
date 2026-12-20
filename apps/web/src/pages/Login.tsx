@@ -1,3 +1,4 @@
+import { Pending } from '../components/ui/Kit'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { useTheme } from '../services/theme'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -164,8 +165,10 @@ export default function Login({
           </button>
         </div>
         {error && <Alert error={error} />}
-        <button disabled={busy} className="primary">
-          {busy ? 'Signing in…' : 'Sign in'}
+        <button aria-busy={busy} disabled={busy} className="primary">
+          <Pending busy={busy} label="Signing in…">
+            Sign in
+          </Pending>
           <ArrowRight />
         </button>
       </form>

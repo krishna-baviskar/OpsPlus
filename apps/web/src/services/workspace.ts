@@ -100,6 +100,7 @@ export const write = (user: User) => ['ENGINEER', 'ADMIN'].includes(user.role)
 export const review = (user: User) => ['REVIEWER', 'ADMIN'].includes(user.role)
 export class Failure extends Error {
   code = ''
+  status = 0
 }
 export async function request<T>(
   path: string,
@@ -141,6 +142,9 @@ export async function request<T>(
         403: 'You do not have permission for this action.',
         404: 'Record or service unavailable.',
         429: 'Too many attempts. Try again in a minute.',
+        500: 'OpsPlus could not complete the request. Please try again.',
+        502: 'The API is temporarily unavailable.',
+        504: 'The API took too long to respond.',
         503: 'Database unavailable. Try again shortly.',
       }
       const error = new Failure(
@@ -148,6 +152,7 @@ export async function request<T>(
           result?.error?.message ||
           'Unexpected service response. Try again.',
       )
+      error.status = response.status
       error.code = result?.error?.code || String(response.status)
       throw error
     }
@@ -168,7 +173,7 @@ export function useData<T>(
   refetchInterval: number | false = false,
 ) {
   const session = useSession()
-  return useQuery({
+  const query = useQuery({
     queryKey: [
       'workspace',
       session.user.id,
@@ -191,6 +196,12 @@ export function useData<T>(
     retry: false,
     refetchOnWindowFocus: false,
   })
+  if (
+    query.error instanceof Failure &&
+    [401, 403, 404].includes(query.error.status)
+  )
+    return { ...query, data: undefined }
+  return query
 }
 export function usePeople() {
   const { user } = useSession()

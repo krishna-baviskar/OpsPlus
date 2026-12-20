@@ -1,4 +1,6 @@
-﻿import { useState, type ReactNode, type FormEvent } from 'react'
+import { WorkspaceTransition } from '../components/ui/Loading'
+import { Pending, Signal } from '../components/ui/Kit'
+import { useState, type ReactNode, type FormEvent } from 'react'
 import { useLocation, useNavigate, Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -53,7 +55,7 @@ export default function OrganisationGate({
         </form>
       </AuthFrame>
     )
-  if (!q.data) return <Loading />
+  if (!q.data) return <Loading shape="cards" label="workspace access" />
   const { available, legacy, invitations } = q.data
   const all = available.length + Number(legacy)
   const id =
@@ -109,6 +111,9 @@ export default function OrganisationGate({
   ].join('/')
   return (
     <Context.Provider key={key} value={s}>
+      {membership && (
+        <WorkspaceTransition name={current?.project || membership.name} />
+      )}
       {showInvites ? (
         <Inbox
           items={invitations}
@@ -172,7 +177,10 @@ function Inbox({ items, back }: { items: Invitation[]; back: () => void }) {
   const s = useSession(),
     [error, fail] = useState(''),
     [busy, wait] = useState(false)
+  const [acting, setActing] = useState('')
   async function act(i: Invitation, action: string) {
+    if (busy) return
+    setActing(i.id + action)
     wait(true)
     try {
       const result = await request<Affiliation>('/invitations/' + action, s, {
@@ -204,14 +212,24 @@ function Inbox({ items, back }: { items: Invitation[]; back: () => void }) {
               className="primary"
               onClick={() => act(i, 'accept')}
             >
-              Accept invitation
+              <Pending
+                busy={busy && acting === i.id + 'accept'}
+                label="Joining organisation…"
+              >
+                Accept invitation
+              </Pending>
             </button>
             <button
               type="button"
               disabled={busy}
               onClick={() => act(i, 'decline')}
             >
-              Decline
+              <Pending
+                busy={busy && acting === i.id + 'decline'}
+                label="Declining…"
+              >
+                Decline
+              </Pending>
             </button>
           </section>
         ))}
@@ -295,6 +313,7 @@ function Onboarding({ org }: { org?: Affiliation }) {
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy) return
     const body = Object.fromEntries(new FormData(e.currentTarget))
     wait(true)
     fail('')
@@ -518,17 +537,30 @@ function Onboarding({ org }: { org?: Affiliation }) {
         ))}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy || (step === 4 && !project)}>
-          {busy
-            ? 'Saving…'
-            : step === 6
-              ? 'Open Workspace'
-              : step === 5
-                ? 'Send invitation'
-                : step === 2
-                  ? 'Create organisation'
-                  : step === 3
-                    ? 'Create first project'
-                    : 'Continue'}
+          {busy ? (
+            <Signal>
+              {step === 2
+                ? 'Creating organisation'
+                : step === 3
+                  ? 'Creating project'
+                  : step === 4
+                    ? 'Connecting repositories'
+                    : step === 5
+                      ? 'Creating invitation'
+                      : 'Preparing workspace'}
+              …
+            </Signal>
+          ) : step === 6 ? (
+            'Open Workspace'
+          ) : step === 5 ? (
+            'Send invitation'
+          ) : step === 2 ? (
+            'Create organisation'
+          ) : step === 3 ? (
+            'Create first project'
+          ) : (
+            'Continue'
+          )}
         </button>
         {[4, 5].includes(step) && (
           <button type="button" disabled={busy} onClick={skip}>

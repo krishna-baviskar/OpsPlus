@@ -1,3 +1,4 @@
+import { Pending } from '../components/ui/Kit'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -238,7 +239,20 @@ function Editor({
           }
           className="primary"
         >
-          {save.isPending ? 'Saving…' : 'Save changes'}
+          <Pending
+            busy={save.isPending}
+            label={
+              (action === 'Add work note'
+                ? 'Saving note'
+                : action === 'Edit assignment'
+                  ? 'Updating assignment'
+                  : action === 'Review resolution'
+                    ? 'Submitting review'
+                    : 'Saving changes') + '…'
+            }
+          >
+            Save changes
+          </Pending>
         </button>
       </form>
     </Modal>
@@ -255,7 +269,7 @@ export default function Detail() {
     [notes, filter] = useState(false)
   if (record.error && !record.data)
     return <Alert error={record.error} retry={record.refetch} />
-  if (!record.data) return <Loading />
+  if (!record.data) return <Loading shape="detail" label="incident details" />
   const item = record.data,
     github = item.github
   const trusted =
@@ -353,7 +367,7 @@ export default function Detail() {
               {history.error ? (
                 <Alert error={history.error} retry={history.refetch} />
               ) : !history.data ? (
-                <Loading />
+                <Loading shape="timeline" label="incident activity" />
               ) : (
                 <ol className="timeline">
                   {history.data

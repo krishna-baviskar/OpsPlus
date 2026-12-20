@@ -27,7 +27,7 @@ import {
 import OrganisationGate from './pages/OrganisationGate'
 import Identity from './pages/Identity'
 import { write, review, type User } from './services/workspace'
-import { Loading } from './components/ui/Kit'
+import { StartupReady, RouteLoadingOverlay } from './components/ui/Loading'
 import { Foundation } from './pages/Foundation'
 import Login from './pages/Login'
 import Projects, { ProjectSummary } from './pages/Projects'
@@ -47,7 +47,7 @@ class Boundary extends Component<{ children: ReactNode }> {
     return this.state.failed ? (
       <main className="panel">
         <h1>Unable to display this page</h1>
-        <a href="/">Reload OpsPlus</a>
+        <button onClick={() => window.location.reload()}>Reload OpsPlus</button>
       </main>
     ) : (
       this.props.children
@@ -143,7 +143,8 @@ export function App() {
   const login = <Login expired={expired} signedIn={set} />
   return (
     <Boundary>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<RouteLoadingOverlay />}>
+        <StartupReady />
         <Routes>
           <Route path="/" element={<Landing signedIn={!!auth} />} />
           <Route
@@ -191,7 +192,7 @@ export function App() {
                 >
                   {(user) => (
                     <Shell>
-                      <Suspense fallback={<Loading />}>
+                      <Suspense fallback={<RouteLoadingOverlay />}>
                         <Routes>
                           <Route
                             path="/projects/:section?"
