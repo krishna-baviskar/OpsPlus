@@ -65,23 +65,75 @@ async function call(url: string, credential?: string, body?: object) {
 }
 export const github = (path: string, key: string, body?: object) =>
   call('https://api.github.com' + path, key, body)
+type VerificationStage =
+  'private-key' | 'jwt-sign' | 'installation-token' | 'repository-metadata'
+
+async function verifyStep<T>(
+  stage: VerificationStage,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  const started = performance.now()
+  try {
+    return await run()
+  } catch (error) {
+    // Never log raw crypto errors, credentials, repository names or GitHub payloads.
+    const remote = error instanceof RemoteError ? error : undefined
+    const reason = remote
+      ? remote.limited
+        ? 'rate-limited'
+        : 'github-rejected'
+      : stage === 'private-key'
+        ? 'key-parse-failed'
+        : stage === 'jwt-sign'
+          ? 'signing-failed'
+          : error instanceof z.ZodError || error instanceof SyntaxError
+            ? 'invalid-response'
+            : error instanceof ApiError
+              ? 'repository-id-mismatch'
+              : error instanceof Error && error.name === 'TimeoutError'
+                ? 'timeout'
+                : 'request-failed'
+    console.error(
+      JSON.stringify({
+        event: 'github.verification.failure',
+        stage,
+        reason,
+        status: remote?.status,
+        durationMs: Math.round(performance.now() - started),
+      }),
+    )
+    throw error
+  }
+}
+
 export async function installationToken(
   cfg: Config,
   installation: number,
   id: number,
 ) {
   const now = Math.floor(Date.now() / 1000)
-  const jwt = await new SignJWT({})
-    .setProtectedHeader({ alg: 'RS256' })
-    .setIssuer(cfg.GITHUB_APP_ID!)
-    .setIssuedAt(now - 60)
-    .setExpirationTime(now + 480)
-    .sign(createPrivateKey(cfg.GITHUB_APP_PRIVATE_KEY!.replaceAll('\\n', '\n')))
-  const result = token.parse(
-    await github('/app/installations/' + installation + '/access_tokens', jwt, {
-      repository_ids: [id],
-      permissions: { issues: 'read', metadata: 'read' },
-    }),
+  const key = await verifyStep('private-key', () =>
+    createPrivateKey(cfg.GITHUB_APP_PRIVATE_KEY!.replaceAll('\\n', '\n')),
+  )
+  const jwt = await verifyStep('jwt-sign', () =>
+    new SignJWT({})
+      .setProtectedHeader({ alg: 'RS256' })
+      .setIssuer(cfg.GITHUB_APP_ID!)
+      .setIssuedAt(now - 60)
+      .setExpirationTime(now + 480)
+      .sign(key),
+  )
+  const result = await verifyStep('installation-token', async () =>
+    token.parse(
+      await github(
+        '/app/installations/' + installation + '/access_tokens',
+        jwt,
+        {
+          repository_ids: [id],
+          permissions: { issues: 'read', metadata: 'read' },
+        },
+      ),
+    ),
   )
   return result.token
 }
@@ -90,9 +142,11 @@ export async function verifyRepo(
   r: { installation: number; id: number },
 ) {
   const key = await installationToken(cfg, r.installation, r.id)
-  const info = repoInfo.parse(await github('/repositories/' + r.id, key))
-  if (info.id !== r.id) throw missing()
-  return { key, name: info.full_name }
+  return verifyStep('repository-metadata', async () => {
+    const info = repoInfo.parse(await github('/repositories/' + r.id, key))
+    if (info.id !== r.id) throw missing()
+    return { key, name: info.full_name }
+  })
 }
 type Choice = { id: number; name: string; installation: number }
 type Grant = {
