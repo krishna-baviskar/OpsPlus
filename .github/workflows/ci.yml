@@ -22,6 +22,7 @@ jobs:
       - run: npm run env:init
       - run: npm run docker:test:up
       - run: npm run test:integration
+      - run: npm run test:vercel -w @opsplus/api
       - run: npm run test:browser -- --outage
       - if: always() && hashFiles('.env') != ''
         run: npm run docker:down

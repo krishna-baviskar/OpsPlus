@@ -4,7 +4,9 @@
     "api": {
       "root": "apps/api",
       "framework": "express",
-      "entrypoint": "src/index.ts"
+      "entrypoint": "src/index.ts",
+      "buildCommand": "npm run build:vercel",
+      "outputDirectory": "dist/vercel"
     },
     "web": {
       "root": "apps/web",
