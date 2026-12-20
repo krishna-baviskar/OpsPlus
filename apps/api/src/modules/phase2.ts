@@ -21,6 +21,7 @@ export async function phase2Routes(
   database: Connection,
   config: Config,
   capture?: (message: Message) => void,
+  onStage?: (stage: string) => void,
 ) {
   if (!config.JWT_SECRET && !config.GITHUB_WEBHOOK_SECRET) return undefined
   const users = userModel(database)
@@ -30,10 +31,15 @@ export async function phase2Routes(
     ? auth(users, config.JWT_SECRET)
     : undefined
   const jobs = engine(database, models, users)
+  onStage?.('monitoring-and-model-indexes')
   await jobs.init()
+  onStage?.('project-indexes-and-default')
   await initProjects(database)
+  onStage?.('tenancy-indexes')
   await initTenancy(database)
+  onStage?.('github-indexes')
   await initGithub(database)
+  onStage?.('application-services')
   const workspace =
     authentication &&
     projectRoutes(

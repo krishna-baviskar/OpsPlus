@@ -93,19 +93,23 @@ const schema = z
 
   .superRefine((config, ctx) => {
     const app = [
-      config.GITHUB_APP_ID,
-      config.GITHUB_APP_SLUG,
-      config.GITHUB_CLIENT_ID,
-      config.GITHUB_CLIENT_SECRET,
-      config.GITHUB_APP_PRIVATE_KEY,
-      config.GITHUB_CALLBACK_URL,
-    ]
-    if (app.some(Boolean) && !app.every(Boolean))
-      ctx.addIssue({
-        code: 'custom',
-        path: ['GITHUB_APP_ID'],
-        message: 'Incomplete App configuration',
-      })
+      'GITHUB_APP_ID',
+      'GITHUB_APP_SLUG',
+      'GITHUB_CLIENT_ID',
+      'GITHUB_CLIENT_SECRET',
+      'GITHUB_APP_PRIVATE_KEY',
+      'GITHUB_CALLBACK_URL',
+    ] as const
+    if (app.some((field) => config[field])) {
+      for (const field of app) {
+        if (!config[field])
+          ctx.addIssue({
+            code: 'custom',
+            path: [field],
+            message: 'Incomplete App configuration',
+          })
+      }
+    }
     if (config.NODE_ENV !== 'production') return
     function reject(field: string) {
       ctx.addIssue({
@@ -142,12 +146,25 @@ const schema = z
 
 export type Config = z.infer<typeof schema>
 
+export class ConfigurationError extends Error {
+  readonly fields: string[]
+  constructor(fields: string[]) {
+    super(`Invalid environment variables: ${fields.join(', ')}`)
+    this.name = 'ConfigurationError'
+    this.fields = fields
+  }
+}
+
 export function readConfig(env: NodeJS.ProcessEnv): Config {
   const result = schema.safeParse(env)
   if (!result.success) {
-    throw new Error(
-      `Invalid environment variables: ${result.error.issues.map(({ path }) => path.join('.')).join(', ')}`,
-    )
+    throw new ConfigurationError([
+      ...new Set(
+        result.error.issues.flatMap(({ path }) =>
+          path.join('.').split(' and '),
+        ),
+      ),
+    ])
   }
   return result.data
 }

@@ -58,3 +58,11 @@ it.each([
     /Invalid environment variables/,
   )
 })
+
+it('identifies missing app fields without exposing configured values', () => {
+  expect(() =>
+    readConfig({ ...config, GITHUB_APP_SLUG: 'private-marker' }),
+  ).toThrow(
+    'Invalid environment variables: GITHUB_APP_ID, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_APP_PRIVATE_KEY, GITHUB_CALLBACK_URL',
+  )
+})

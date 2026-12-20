@@ -23,12 +23,20 @@ export function openDatabase(uri: string, production = false) {
 
 export async function databaseReady(
   connection: mongoose.Connection,
+  onError?: (error: unknown, reason: string) => void,
 ): Promise<boolean> {
-  if (connection.readyState !== 1 || !connection.db) return false
+  if (connection.readyState !== 1 || !connection.db) {
+    onError?.(
+      undefined,
+      connection.readyState !== 1 ? 'disconnected' : 'missing-native-db',
+    )
+    return false
+  }
   try {
     await connection.db.command({ ping: 1 }, { timeoutMS: 1000 })
     return true
-  } catch {
+  } catch (error) {
+    onError?.(error, 'ping-failed')
     return false
   }
 }

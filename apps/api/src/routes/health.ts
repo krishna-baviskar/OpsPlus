@@ -1,16 +1,21 @@
-import { Router } from 'express'
+import { Router, type RequestHandler } from 'express'
+
+const service = 'opsplus-api'
+
+export function liveness(environment: string): RequestHandler {
+  return (_request, response) => {
+    response
+      .set('Cache-Control', 'no-store')
+      .json({ success: true, service, status: 'ok', environment })
+  }
+}
 
 export function healthRoutes(
   isReady: () => boolean | Promise<boolean>,
   environment: string,
 ) {
   const router = Router()
-  const service = 'opsplus-api'
-  router.get('/health', (_request, response) => {
-    response
-      .set('Cache-Control', 'no-store')
-      .json({ success: true, service, status: 'ok', environment })
-  })
+  router.get('/health', liveness(environment))
   router.get('/ready', async (_request, response) => {
     const ready = await isReady()
     response
