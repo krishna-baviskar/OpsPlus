@@ -1,4 +1,5 @@
-﻿import { randomUUID } from 'node:crypto'
+import { mappedPriority, policy, signal, rows } from './link.ts'
+import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import type { Connection } from 'mongoose'
 import { z } from 'zod'
@@ -11,7 +12,11 @@ import { numeric, repos, type Repository } from './app.ts'
 
 const login = z.object({ login: z.string().max(150) })
 const time = z.iso.datetime().transform((v) => new Date(v))
-const external = z.object({
+export const external = z.object({
+  node_id: z.string().optional(),
+  milestone: z
+    .object({ number: numeric, title: z.string(), state: z.string() })
+    .nullish(),
   id: numeric,
   number: numeric,
   title: z.string().trim().min(1).max(1024),
@@ -19,7 +24,7 @@ const external = z.object({
     .string()
     .max(100000)
     .nullish()
-    .transform((s) => s?.trim() || ''),
+    .transform((s) => s || ''),
   labels: z
     .array(z.object({ name: z.string().trim().min(1).max(100) }))
     .max(200)
@@ -40,6 +45,7 @@ export type Imported = z.infer<typeof external> & {
   name: string
   url: string
   synced: Date
+  detached?: boolean
   incidentId?: string
   incidentNumber?: string
 }
@@ -53,11 +59,11 @@ async function convert(
   deliveryId: string,
 ) {
   if (i.incidentId) return { incidentId: i.incidentId, created: false }
-  if (i.state !== 'open')
+  if (/<!-- opsplus:[a-f0-9-]{36} -->/.test(i.body))
     throw new ApiError(
       409,
-      'CLOSED',
-      'Historical issues cannot become incidents.',
+      'RESERVED',
+      'Pending publication requires reconciliation.',
     )
   const level =
     p.preferences.severity === 'auto'
@@ -90,6 +96,7 @@ async function convert(
     { projectId: p.slug, id: i.id, repositoryId: i.repositoryId },
     { $set: { incidentId, incidentNumber: result.incident.incidentNumber } },
   )
+  await signal(c, p.slug, i.repositoryId, i.id)
   return { incidentId, created: result.created }
 }
 export async function ingest(
@@ -151,10 +158,34 @@ export async function ingest(
   }
   const current = await table.findOne(identity)
   if (!current || +current.updated_at !== +data.updated_at) return
+  if (current.incidentId) {
+    if (!previous || +previous.updated_at !== +current.updated_at)
+      await signal(c, p.slug, r.id, current.id)
+    return { created: false, incidentId: current.incidentId }
+  }
   if (
+    /<!-- opsplus:[a-f0-9-]{36} -->/.test(current.body) ||
+    (await rows(c).findOne(
+      {
+        projectId: p.slug,
+        'bridge.repo': r.id,
+        'bridge.number': current.number,
+      },
+      { projection: { _id: 1 } },
+    ))
+  )
+    return { created: false }
+  const rules = await policy(c, p.slug)
+  if (
+    !current.detached &&
     pref.convert &&
     current.state === 'open' &&
-    current.labels.some((x) => pref.labels.includes(x))
+    !current.labels.some((l) => rules.exclude.includes(l)) &&
+    (rules.incoming === 'all' ||
+      (rules.incoming === 'priority' &&
+        !!mappedPriority(current.labels, rules)) ||
+      (rules.incoming === 'project' &&
+        current.labels.some((x) => pref.labels.includes(x))))
   )
     return convert(c, service, p, current, deliveryId)
   return { created: false }
@@ -192,14 +223,30 @@ export function issueRoutes(c: Connection, service: IncidentService) {
         state: z.enum(['open', 'closed']).optional(),
         linked: z.enum(['yes', 'no']).optional(),
         activity: z.literal('true').optional(),
+        assignee: z.string().max(100).optional(),
+        priority: z.enum(['P1', 'P2', 'P3', 'P4']).optional(),
+        sort: z.enum(['recent', 'oldest']).optional(),
       }),
       req.query,
     )
+    const priorityLabel = q.priority
+      ? (await policy(c, res.locals.project.slug)).priorities[
+          Number(q.priority[1]) - 1
+        ]?.toLowerCase()
+      : undefined
     const filter = {
       projectId: String(res.locals.project.slug),
+      ...(q.assignee && { assignees: q.assignee }),
       ...(q.state && { state: q.state }),
       ...(q.repositoryId && { repositoryId: q.repositoryId }),
-      ...(q.label && { labels: q.label.toLowerCase() }),
+      ...((q.label || priorityLabel) && {
+        labels: {
+          $all: [
+            ...(q.label ? [q.label.toLowerCase()] : []),
+            ...(priorityLabel ? [priorityLabel] : []),
+          ],
+        },
+      }),
       ...(q.linked && { incidentId: { $exists: q.linked === 'yes' } }),
       ...(q.search && {
         title: new RegExp(
@@ -211,7 +258,13 @@ export function issueRoutes(c: Connection, service: IncidentService) {
     const [items, total] = await Promise.all([
       issues(c)
         .find(filter, { projection: { body: 0 } })
-        .sort(q.activity ? { synced: -1, id: -1 } : { updated_at: -1, id: -1 })
+        .sort(
+          q.activity
+            ? { synced: -1, id: -1 }
+            : q.sort === 'oldest'
+              ? { updated_at: 1, id: 1 }
+              : { updated_at: -1, id: -1 },
+        )
         .skip((q.page - 1) * 25)
         .limit(25)
         .toArray(),

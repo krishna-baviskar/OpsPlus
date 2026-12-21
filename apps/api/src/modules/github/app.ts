@@ -26,8 +26,18 @@ export const repoUrl = z
       .toLowerCase(),
   )
   .pipe(fullName)
-const repoInfo = z.object({ id: numeric, full_name: fullName })
-const token = z.object({ token: z.string().min(1) })
+export const repoInfo = z.object({
+  id: numeric,
+  full_name: fullName,
+  archived: z.boolean().optional(),
+  private: z.boolean().optional(),
+  has_issues: z.boolean().optional(),
+})
+const token = z.object({
+  token: z.string().min(1),
+  expires_at: z.string().optional(),
+  permissions: z.object({ issues: z.string().optional() }).optional(),
+})
 const nonce = () => randomBytes(32).toString('hex')
 export class RemoteError extends Error {
   status: number
@@ -48,9 +58,14 @@ export class RemoteError extends Error {
     )
   }
 }
-async function call(url: string, credential?: string, body?: object) {
+async function call(
+  url: string,
+  credential?: string,
+  body?: object,
+  method = body ? 'POST' : 'GET',
+) {
   const r = await fetch(url, {
-    method: body ? 'POST' : 'GET',
+    method,
     redirect: 'error',
     signal: AbortSignal.timeout(8000),
     headers: {
@@ -61,10 +76,15 @@ async function call(url: string, credential?: string, body?: object) {
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!r.ok) throw new RemoteError(r)
+  if (r.status === 204) return null
   return r.json() as Promise<unknown>
 }
-export const github = (path: string, key: string, body?: object) =>
-  call('https://api.github.com' + path, key, body)
+export const github = (
+  path: string,
+  key: string,
+  body?: object,
+  method?: string,
+) => call('https://api.github.com' + path, key, body, method)
 type VerificationStage =
   'private-key' | 'jwt-sign' | 'installation-token' | 'repository-metadata'
 
@@ -106,10 +126,51 @@ async function verifyStep<T>(
   }
 }
 
+type Access = 'read' | 'write'
+const tokens = new WeakMap<
+  Config,
+  Map<string, Promise<{ value: string; until: number }>>
+>()
+export function invalidate(cfg: Config, installation: number, id: number) {
+  for (const mode of ['read', 'write'])
+    tokens.get(cfg)?.delete([installation, id, mode].join(':'))
+}
 export async function installationToken(
   cfg: Config,
   installation: number,
   id: number,
+  access: Access = 'read',
+): Promise<string> {
+  let cache = tokens.get(cfg)
+  if (!cache) {
+    cache = new Map()
+    tokens.set(cfg, cache)
+  }
+  const key = [installation, id, access].join(':')
+  const prior = cache.get(key)
+  if (prior) {
+    const t = await prior
+    if (t.until > Date.now() + 60000) return t.value
+    if (cache.get(key) !== prior)
+      return installationToken(cfg, installation, id, access)
+  }
+  if (cache.size >= 256) cache.delete(cache.keys().next().value!)
+  const pending = mint(cfg, installation, id, access)
+  cache.set(key, pending)
+  try {
+    const result = await pending
+    if (!result.until && cache.get(key) === pending) cache.delete(key)
+    return result.value
+  } catch (e) {
+    if (cache.get(key) === pending) cache.delete(key)
+    throw e
+  }
+}
+async function mint(
+  cfg: Config,
+  installation: number,
+  id: number,
+  access: Access,
 ) {
   const now = Math.floor(Date.now() / 1000)
   const key = await verifyStep('private-key', () =>
@@ -130,21 +191,40 @@ export async function installationToken(
         jwt,
         {
           repository_ids: [id],
-          permissions: { issues: 'read', metadata: 'read' },
+          permissions: { issues: access, metadata: 'read' },
         },
       ),
     ),
   )
-  return result.token
+  if (access === 'write' && result.permissions?.issues !== 'write')
+    throw new RemoteError(new Response(null, { status: 403 }))
+  return {
+    value: result.token,
+    until: Date.parse(result.expires_at ?? '') || 0,
+  }
 }
 export async function verifyRepo(
   cfg: Config,
-  r: { installation: number; id: number },
+  r: { installation: number; id: number; name?: string },
 ) {
   const key = await installationToken(cfg, r.installation, r.id)
   return verifyStep('repository-metadata', async () => {
-    const info = repoInfo.parse(await github('/repositories/' + r.id, key))
-    if (info.id !== r.id) throw missing()
+    const info = repoInfo.parse(
+      await github('/repositories/' + r.id, key).catch((e) => {
+        if (e instanceof RemoteError && e.status === 401)
+          invalidate(cfg, r.installation, r.id)
+        throw e
+      }),
+    )
+    if (
+      info.id !== r.id ||
+      info.archived ||
+      info.has_issues === false ||
+      (r.name &&
+        info.full_name.split('/')[0]!.toLowerCase() !==
+          r.name.split('/')[0]!.toLowerCase())
+    )
+      throw missing()
     return { key, name: info.full_name }
   })
 }
@@ -176,6 +256,18 @@ export type Repository = Choice & {
   generation: string
   initial: boolean
   manual?: boolean
+  scan?: {
+    state: 'open' | 'closed' | 'all'
+    since?: string
+    until?: string
+    label?: string
+  }
+  stats?: {
+    fetched: number
+    created: number
+    existing: number
+    skipped: number
+  }
 }
 export const repos = (c: Connection) =>
   c.db!.collection<Repository>('repositories')
@@ -195,6 +287,16 @@ export async function initGithub(c: Connection) {
     c
       .db!.collection('githubIssues')
       .createIndex({ projectId: 1, updated_at: -1 }),
+    c
+      .db!.collection('githubDeliveries')
+      .createIndex({ expires: 1 }, { expireAfterSeconds: 0 }),
+    c
+      .db!.collection('githubComments')
+      .createIndex({ projectId: 1, repositoryId: 1, issueId: 1, created: 1 }),
+    c
+      .db!.collection('githubHistory')
+      .createIndex({ projectId: 1, incidentId: 1, at: -1 }),
+    c.db!.collection('repositories').createIndex({ projectId: 1, status: 1 }),
     c
       .db!.collection('githubIssues')
       .createIndex({ projectId: 1, synced: -1, id: -1 }),

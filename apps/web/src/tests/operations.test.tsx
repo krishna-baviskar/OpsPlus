@@ -362,3 +362,62 @@ it('keeps keyboard focus and navigates after the search results shrink', async (
     await screen.findByRole('heading', { name: item.shortDescription }),
   ).toBeVisible()
 })
+
+it('requires explicit approval for public fields and keeps internal details out of the preview', async () => {
+  const calls = mount('/incidents/new', (url, init) => {
+    if (url.endsWith('bridge'))
+      return data({
+        repos: [{ id: 11, name: 'fixtures/demo', status: 'Completed' }],
+        policy: { defaultRepo: 11, auto: false },
+      })
+    if (url.endsWith('options/11'))
+      return data({
+        name: 'fixtures/demo',
+        public: true,
+        labels: [{ name: 'bug', color: 'fffaaa' }],
+        assignees: [{ login: 'tester' }],
+        milestones: [],
+      })
+    if (init.method === 'POST') return Response.json({}, { status: 409 })
+    return data([])
+  })
+  fireEvent.change(document.querySelector('[name=shortDescription]')!, {
+    target: { value: 'Receipt delay' },
+  })
+  fireEvent.change(document.querySelector('[name=description]')!, {
+    target: { value: 'Internal material' },
+  })
+  fireEvent.change(document.querySelector('[name=serviceName]')!, {
+    target: { value: 'Checkout' },
+  })
+  fireEvent.click(screen.getByLabelText('Also create an issue on GitHub'))
+  await screen.findByText(/Public repository/)
+  const submit = screen.getByRole('button', { name: 'Create incident' })
+  expect(submit).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Public issue description'), {
+    target: { value: 'Public summary' },
+  })
+  expect(document.querySelector('.bridge-preview')).not.toHaveTextContent(
+    'Internal material',
+  )
+  fireEvent.click(screen.getByLabelText(/Approve publication/))
+  expect(submit).toBeEnabled()
+  fireEvent.click(submit)
+  await waitFor(() =>
+    expect(calls.mock.calls.some(([, init]) => init.method === 'POST')).toBe(
+      true,
+    ),
+  )
+  const post = calls.mock.calls.find(([, init]) => init.method === 'POST')!
+  expect(JSON.parse(String(post[1].body)).githubPublication).toEqual({
+    repo: 11,
+    confirmed: true,
+    fields: {
+      title: 'Receipt delay',
+      body: 'Public summary',
+      assignees: [],
+      milestone: null,
+      labels: [],
+    },
+  })
+})

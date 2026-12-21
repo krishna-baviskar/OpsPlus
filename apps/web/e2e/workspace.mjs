@@ -29,7 +29,8 @@ const secret = randomBytes(32).toString('hex')
 const db = mongoose.createConnection(uri.href)
 const api = 'http://127.0.0.1:4098/api'
 const web = 'http://localhost:5198'
-const projectTest = process.argv.includes('--projects')
+const bridgeTest = process.argv.includes('--bridge')
+const projectTest = bridgeTest || process.argv.includes('--projects')
 const serverlessSync = projectTest && process.argv.includes('--serverless-sync')
 const fixture = projectTest
   ? ['--import', './apps/web/e2e/fixture-github.mjs']
@@ -243,7 +244,9 @@ try {
         [...fixture, 'apps/api/src/workers/monitoring.worker.ts'],
         options,
       )
-    const { journey } = await import('./projects.mjs')
+    const { journey } = bridgeTest
+      ? await import('./bridge.mjs')
+      : await import('./projects.mjs')
     await journey({
       page,
       root,
@@ -682,6 +685,11 @@ try {
       'githubGrants',
       'repositories',
       'githubIssues',
+      'githubHistory',
+      'githubComments',
+      'githubLocks',
+      'githubPolicies',
+      'githubDeliveries',
       'syncHistory',
       'checks',
       'monitors',

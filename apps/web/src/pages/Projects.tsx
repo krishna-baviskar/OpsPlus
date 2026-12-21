@@ -1,3 +1,4 @@
+import { BridgeSettings } from './GitHubBridge'
 import { SettingsNav } from '../components/ui/SettingsNav'
 import { MoreHorizontal, RefreshCw } from 'lucide-react'
 import { Pending, Signal } from '../components/ui/Kit'
@@ -433,6 +434,9 @@ function ProjectSettings({
       )}
       <div hidden={active !== 'GitHub'}>
         <Repositories p={p} />
+        {admin && active === 'GitHub' && (
+          <BridgeSettings key={p.slug} slug={p.slug} />
+        )}
       </div>
       {admin && <Wizard p={p} people={people} tab={active} select={select} />}
     </div>
@@ -1400,6 +1404,11 @@ function IssueList({
     )
   return (
     <section className="panel projects">
+      {['ADMIN', 'ENGINEER'].includes(p.role) && (
+        <Link to={'/incidents/new#p=' + p.slug}>
+          Create incident with GitHub issue
+        </Link>
+      )}
       <h2>GitHub Issues · {q.data?.total ?? '…'}</h2>
       <div className="project-row">
         <input
@@ -1411,6 +1420,27 @@ function IssueList({
           placeholder="Label"
           aria-label="Label"
           onChange={(e) => update('label', e.target.value)}
+        />
+        <select
+          aria-label="GitHub priority"
+          onChange={(e) => update('priority', e.target.value)}
+        >
+          <option value="">Any priority</option>
+          {['P1', 'P2', 'P3', 'P4'].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Issue order"
+          onChange={(e) => update('sort', e.target.value)}
+        >
+          <option value="recent">Newest updates</option>
+          <option value="oldest">Oldest updates</option>
+        </select>
+        <input
+          aria-label="GitHub assignee"
+          placeholder="GitHub assignee"
+          onChange={(e) => update('assignee', e.target.value)}
         />
         <select
           aria-label="Repository"
@@ -1493,8 +1523,7 @@ function IssueList({
                       <Link to={'/incidents/' + i.incidentId}>
                         {i.incidentNumber}
                       </Link>
-                    ) : i.state === 'open' &&
-                      ['ADMIN', 'ENGINEER'].includes(p.role) ? (
+                    ) : ['ADMIN', 'ENGINEER'].includes(p.role) ? (
                       <button onClick={() => choose(i)}>Convert</button>
                     ) : (
                       '—'

@@ -1,3 +1,4 @@
+import { processLink } from '../modules/github/operations.ts'
 import { syncPage } from '../modules/github/sync.ts'
 import { initGithub } from '../modules/github/app.ts'
 import { incidentService } from '../modules/incidents/service.ts'
@@ -38,7 +39,14 @@ async function main() {
       onRecovery: (failures) => log.info({ failures }, 'Worker recovered'),
       cycle: async () => {
         if (config.GITHUB_APP_ID && !sync && !shutdown.signal.aborted)
-          sync = syncPage(connection, config, service)
+          sync = Promise.allSettled([
+            syncPage(connection, config, service),
+            processLink(connection, config),
+          ])
+            .then((results) => {
+              if (results.some((v) => v.status === 'rejected'))
+                throw new Error('GitHub operation failed')
+            })
             .then(() => {})
             .catch(() => {
               log.warn('GitHub worker cycle interrupted')

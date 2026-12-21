@@ -1,5 +1,7 @@
+import { incidentSubmission } from '../services/submission'
+import { Publish, type Publication } from './GitHubBridge'
 import { Pending } from '../components/ui/Kit'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -62,18 +64,36 @@ export default function Create() {
       subcategory: '',
     },
   })
+  const [submission] = useState(() => crypto.randomUUID())
+  const [publication, approve] = useState<Publication | null>()
   const save = useMutation({
-    mutationFn: (values: Fields) =>
-      request<Incident>(
-        '/incidents',
-        session,
-        Object.fromEntries(
+    mutationFn: async (values: Fields) => {
+      const payload = {
+        githubOptOut: !publication,
+        ...(publication && { githubPublication: publication }),
+        ...Object.fromEntries(
           Object.entries(values).filter(([, value]) => value !== ''),
         ),
-      ),
+      }
+      const pending = await incidentSubmission(
+        [session.user.id, session.organisation, session.project],
+        payload,
+        submission,
+      )
+      const item = await request<Incident>('/incidents', session, {
+        ...payload,
+        submission: pending.submission,
+      })
+      pending.acknowledge()
+      return item
+    },
     onSuccess: (item) => {
       void cache.invalidateQueries({ queryKey: ['workspace'] })
-      session.notify('Incident created')
+      session.notify(
+        publication
+          ? 'Incident created. GitHub publication queued'
+          : 'Incident created',
+      )
       navigate('/incidents/' + item._id, { replace: true })
     },
   })
@@ -178,7 +198,7 @@ export default function Create() {
         className="incident-layout"
         noValidate
         onSubmit={handleSubmit(async (values) => {
-          if (!save.isPending)
+          if (!save.isPending && publication !== null)
             await save.mutateAsync(values).catch(() => undefined)
         })}
       >
@@ -221,11 +241,24 @@ export default function Create() {
           </label>
           {session.user.role === 'ADMIN' &&
             field('assignmentGroup', 'Assignment group (optional)')}
+          <Publish
+            slug={
+              session.project && session.project !== 'all'
+                ? session.project
+                : 'default'
+            }
+            title={watch('shortDescription') || ''}
+            level={priority(watch('impact'), watch('urgency'))}
+            change={approve}
+          />
         </section>
         {people.error && <Alert error={people.error} retry={people.refetch} />}
         {save.error && <Alert error={save.error} />}
         <div className="desk-actions incident-actions">
-          <button className="primary" disabled={isSubmitting || save.isPending}>
+          <button
+            className="primary"
+            disabled={isSubmitting || save.isPending || publication === null}
+          >
             <Pending
               busy={isSubmitting || save.isPending}
               label="Creating incident…"

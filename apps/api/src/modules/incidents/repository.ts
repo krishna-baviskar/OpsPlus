@@ -55,7 +55,17 @@ export function repository({ incidents, counters }: IncidentModels) {
 
   function publicRecord(record: Incident) {
     const fields = record.toObject()
-    Reflect.deleteProperty(fields, 'activity')
+    for (const key of [
+      'bridge',
+      'githubRequest',
+      'githubLease',
+      'githubUntil',
+      'githubReservation',
+      'githubDirty',
+      'githubRevision',
+      'activity',
+    ])
+      Reflect.deleteProperty(fields, key)
     return fields
   }
 
@@ -73,7 +83,17 @@ export function repository({ incidents, counters }: IncidentModels) {
           status: record.status,
           'activity.199': { $exists: false },
         },
-        { $set: fields, $inc: { version: 1 }, $push: { activity: entry } },
+        {
+          $set: {
+            ...fields,
+            ...(fields.status && record.github ? { githubDirty: true } : {}),
+          },
+          $inc: {
+            version: 1,
+            ...(fields.status && record.github ? { githubRevision: 1 } : {}),
+          },
+          $push: { activity: entry },
+        },
         { returnDocument: 'after', runValidators: true },
       )
       .catch((error: unknown) => {

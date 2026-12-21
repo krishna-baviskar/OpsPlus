@@ -1,0 +1,81 @@
+﻿.gh-bridge,
+.bridge-fields,
+.bridge-preview {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.gh-bridge {
+  margin-block: 14px;
+}
+.gh-bridge h2,
+.gh-bridge h3,
+.gh-bridge .bridge-check,
+.bridge-actions,
+.bridge-labels,
+.bridge-labels label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.gh-bridge .bridge-check,
+.bridge-labels label {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+.gh-bridge input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  flex-shrink: 0;
+}
+.gh-bridge :is(input, select, textarea, button) {
+  max-width: 100%;
+  min-width: 0;
+}
+.gh-bridge summary {
+  background: var(--frost);
+  color: inherit;
+  white-space: normal;
+  padding: 6px 10px;
+  justify-content: flex-start;
+}
+.gh-bridge details[open] > summary {
+  margin-bottom: 10px;
+}
+.gh-bridge small {
+  color: var(--soft);
+}
+.bridge-preview {
+  white-space: pre-wrap;
+  max-height: 250px;
+  overflow: auto;
+  background: var(--frost);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+}
+.bridge-labels {
+  max-height: 150px;
+  overflow: auto;
+  padding-block: 8px;
+}
+.bridge-labels i {
+  height: 10px;
+  width: 10px;
+  border-radius: 50%;
+}
+.gh-bridge button {
+  justify-self: start;
+}
+@media (max-width: 520px) {
+  .bridge-actions > * {
+    flex: 1 1 135px;
+  }
+  .gh-bridge summary {
+    width: 100%;
+  }
+}

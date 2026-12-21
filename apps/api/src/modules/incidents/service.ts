@@ -1,5 +1,13 @@
+import { repos } from '../github/app.ts'
+import {
+  prepare,
+  duplicate,
+  policy,
+  job,
+  activeStatus,
+} from '../github/link.ts'
+import { z } from 'zod'
 import { tenantId, current, scope, context } from '../projects.ts'
-import type { z } from 'zod'
 import { ApiError, parse } from '../../middleware/api.ts'
 import { permit, type Actor } from '../auth/auth.ts'
 import type { Users } from '../auth/user.ts'
@@ -125,7 +133,34 @@ export function incidentService(models: IncidentModels, users: Users) {
 
   async function create(actor: Actor, body: unknown) {
     permit(actor, 'ADMIN', 'ENGINEER')
-    const input = parse(creation, body)
+    const { githubPublication, submission, githubOptOut, ...input } = parse(
+      creation.extend({
+        githubPublication: z.unknown().optional(),
+        submission: z.uuid().optional(),
+        githubOptOut: z.boolean().optional(),
+      }),
+      body,
+    )
+    const githubRequest = submission
+      ? [current(), actor.id, submission].join(':')
+      : undefined
+    const prior = async () =>
+      incidents
+        .findOne({ projectId: current(), githubRequest })
+        .select('+bridge')
+    const response = (doc: NonNullable<Awaited<ReturnType<typeof prior>>>) => ({
+      ...repo.publicRecord(doc),
+      ...(doc.bridge && { synchronization: doc.bridge.state }),
+    })
+    if (githubRequest) {
+      const existing = await prior()
+      if (existing) return response(existing)
+    }
+    if (githubPublication && !githubRequest)
+      throw new ApiError(422, 'SUBMISSION', 'Missing submission identifier.')
+    let bridge = githubPublication
+      ? await prepare(users.db, current(), actor.id, githubPublication)
+      : undefined
     if (
       actor.role === 'ENGINEER' &&
       (input.assignmentGroup ||
@@ -138,27 +173,85 @@ export function incidentService(models: IncidentModels, users: Users) {
       )
     }
     await validateAssignment(input.assignedTo)
-    const incident = await incidents.create({
-      ...input,
-      incidentNumber: await repo.nextNumber(),
-      priority: priority(input.impact, input.urgency),
-      organisationId: tenantId() ?? 'legacy',
-      projectId: current(),
-      source: 'MANUAL',
-      status: 'NEW',
-      createdBy: actor.id,
-      reportedBy: actor.id,
-      activity: [
-        event('MANUAL_CREATED', actor.id, {
-          toStatus: 'NEW',
-          details: {
-            assignedTo: input.assignedTo ?? null,
-            assignmentGroup: input.assignmentGroup ?? null,
+    const incidentNumber = await repo.nextNumber()
+    const rules = githubPublication
+      ? undefined
+      : await policy(users.db, current())
+    let automatic = false
+    if (
+      !bridge &&
+      rules?.auto &&
+      rules.defaultRepo &&
+      !githubOptOut &&
+      githubRequest
+    ) {
+      const r = await repos(users.db).findOne({
+        projectId: current(),
+        id: rules.defaultRepo,
+        status: activeStatus,
+      })
+      if (r) {
+        automatic = true
+        bridge = {
+          ...job(r, actor.id, 'create', 0),
+          desired: {
+            title: 'OpsPlus incident ' + incidentNumber,
+            body: 'Tracked in OpsPlus.',
+            labels: [],
+            assignees: [],
+            milestone: null,
           },
-        }),
-      ],
-    })
-    return repo.publicRecord(incident)
+        }
+      }
+    }
+    const incident = await incidents
+      .create({
+        ...input,
+        ...(bridge && { bridge }),
+        ...(githubRequest && { githubRequest }),
+        incidentNumber,
+        priority: priority(input.impact, input.urgency),
+        organisationId: tenantId() ?? 'legacy',
+        projectId: current(),
+        source: 'MANUAL',
+        status: 'NEW',
+        createdBy: actor.id,
+        reportedBy: actor.id,
+        activity: [
+          ...(bridge
+            ? [
+                event('GITHUB_CREATE_QUEUED', actor.id, {
+                  details: {
+                    correlation: bridge.key,
+                    repositoryId: bridge.repo,
+                  },
+                }),
+              ]
+            : []),
+          event('MANUAL_CREATED', actor.id, {
+            toStatus: 'NEW',
+            details: {
+              ...(rules?.auto && {
+                githubAutomation: automatic
+                  ? 'queued'
+                  : githubOptOut
+                    ? 'opted out'
+                    : 'not eligible',
+              }),
+              assignedTo: input.assignedTo ?? null,
+              assignmentGroup: input.assignmentGroup ?? null,
+            },
+          }),
+        ],
+      })
+      .catch(async (e) => {
+        if (githubRequest && duplicate(e)) {
+          const found = await prior()
+          if (found) return found
+        }
+        throw e
+      })
+    return response(incident)
   }
 
   async function createFromGithub(
@@ -180,6 +273,7 @@ export function incidentService(models: IncidentModels, users: Users) {
       const incident = await incidents.create({
         ...input,
         github,
+        githubReservation: github.repositoryId + ':' + github.issueId,
         organisationId: projectId.includes('~')
           ? projectId.split('~')[0]
           : 'legacy',

@@ -1,4 +1,6 @@
-﻿import { parent, organisations } from '../tenancy.ts'
+import { notify, storeComment } from './operations.ts'
+import { deliveries, duplicate, record, signal, rows, policy } from './link.ts'
+import { parent, organisations } from '../tenancy.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Connection } from 'mongoose'
@@ -72,7 +74,7 @@ export async function syncPage(
       $unset: {
         lease: '',
         until: '',
-        ...(done && { started: '', error: '', manual: '' }),
+        ...(done && { started: '', error: '', manual: '', scan: '' }),
       },
     })
     if (result.modifiedCount && fields.status !== 'Queued')
@@ -83,6 +85,7 @@ export async function syncPage(
         projectId: r!.projectId,
         status: fields.status,
         count: fields.count ?? r!.count,
+        stats: fields.stats,
       })
   }
   try {
@@ -124,7 +127,11 @@ export async function syncPage(
       per_page: '100',
       page: String(r.page),
     })
-    if (r.checkpoint && !r.initial)
+    if (r.scan) {
+      params.set('state', r.scan.state)
+      if (r.scan.label) params.set('labels', r.scan.label)
+      if (r.scan.since) params.set('since', r.scan.since)
+    } else if (r.checkpoint && !r.initial)
       params.set('since', new Date(+r.checkpoint - 60000).toISOString())
     const items =
       r.initial && !p.preferences.open && !p.preferences.closed
@@ -134,7 +141,24 @@ export async function syncPage(
             .max(100)
             .parse(await github('/repos/' + name + '/issues?' + params, key))
     let count = r.page === 1 ? 0 : r.count
+    const stats = (r.page === 1 ? undefined : r.stats) ?? {
+      fetched: 0,
+      created: 0,
+      existing: 0,
+      skipped: 0,
+    }
     for (const item of items) {
+      stats.fetched++
+      if (
+        r.scan?.until &&
+        item &&
+        typeof item === 'object' &&
+        'updated_at' in item &&
+        Date.parse(String(item.updated_at)) > Date.parse(r.scan.until)
+      ) {
+        stats.skipped++
+        continue
+      }
       if (!(await table.findOne({ ...own, until: { $gt: new Date() } })))
         return true
       const result = await ingest(
@@ -147,12 +171,17 @@ export async function syncPage(
         r.initial ? 'initial' : r.manual ? 'manual' : 'automatic',
       )
       if (result) count++
+      if (result?.created) stats.created++
+      else if (result && 'incidentId' in result && result.incidentId)
+        stats.existing++
+      else stats.skipped++
     }
     if (items.length === 100)
       await commit({
         started,
         name,
         count,
+        stats,
         page: r.page + 1,
         status: 'Queued',
         next: new Date(),
@@ -163,10 +192,11 @@ export async function syncPage(
         {
           name,
           count,
+          stats,
           page: 1,
           initial: false,
           status: 'Completed',
-          checkpoint: started,
+          ...(!r.scan && { checkpoint: started }),
           last: new Date(),
           next: new Date(Date.now() + 3600000),
           attempt: 0,
@@ -218,6 +248,7 @@ export async function routeEvent(
         .array(z.object({ id: z.number().int().positive() }))
         .optional(),
       issue: z.unknown().optional(),
+      comment: z.unknown().optional(),
     })
     .safeParse(data)
   if (!payload.success)
@@ -235,7 +266,8 @@ export async function routeEvent(
   if (
     (event === 'installation' && ['deleted', 'suspend'].includes(action)) ||
     (event === 'installation_repositories' && action === 'removed') ||
-    (event === 'repository' && ['deleted', 'transferred'].includes(action))
+    (event === 'repository' &&
+      ['deleted', 'transferred', 'archived'].includes(action))
   ) {
     const filter =
       event === 'installation'
@@ -248,6 +280,13 @@ export async function routeEvent(
                   : (repositories_removed?.map((v) => v.id) ?? []),
             },
           }
+    const affected = await table
+      .find({
+        installation,
+        ...filter,
+        status: { $nin: ['Disconnected', 'Reconnect'] },
+      })
+      .toArray()
     await table.updateMany(
       { installation, ...filter, status: { $ne: 'Disconnected' } },
       {
@@ -258,6 +297,23 @@ export async function routeEvent(
         },
       },
     )
+    for (const repo of affected) {
+      await record(c, repo.projectId, 'github', 'Access revoked', {
+        deliveryId,
+        repositoryId: repo.id,
+        action,
+      })
+      await rows(c).updateMany(
+        { projectId: repo.projectId, 'bridge.repo': repo.id },
+        {
+          $set: {
+            'bridge.state': 'Disconnected',
+            'bridge.error': 'Repository access revoked',
+          },
+          $unset: { githubLease: '', githubUntil: '' },
+        },
+      )
+    }
     return { outcome: 'revoked' }
   }
   if (!repository) return { outcome: 'ignored' }
@@ -275,6 +331,83 @@ export async function routeEvent(
       })))
   )
     return { outcome: 'ignored' }
+  const receipt = deliveries(c)
+  if (await receipt.findOne({ _id: deliveryId }))
+    return { outcome: 'duplicate' }
+  const finish = async () => {
+    await record(c, r.projectId, 'github', 'Webhook received', {
+      repositoryId: r.id,
+      deliveryId,
+      event,
+      action,
+      direction: 'inbound',
+    })
+    await receipt
+      .insertOne({
+        _id: deliveryId,
+        at: new Date(),
+        projectId: r.projectId,
+        repositoryId: r.id,
+        expires: new Date(Date.now() + 30 * 86400000),
+      })
+      .catch((e) => {
+        if (!duplicate(e)) throw e
+      })
+  }
+  const p = await projects(c).findOne({ slug: r.projectId, archived: false })
+  if (!p) return { outcome: 'ignored' }
+  if (
+    event === 'issue_comment' &&
+    ['created', 'edited', 'deleted'].includes(action)
+  ) {
+    const ref = z
+      .object({
+        id: z.number().int().positive(),
+        pull_request: z.unknown().optional(),
+      })
+      .safeParse(issue)
+    if (
+      !ref.success ||
+      ref.data.pull_request ||
+      !(await policy(c, r.projectId)).comments
+    )
+      return { outcome: 'ignored' }
+    await storeComment(
+      c,
+      r,
+      ref.data.id,
+      payload.data.comment,
+      action === 'deleted',
+    )
+    const linked = await rows(c).findOne({
+      projectId: r.projectId,
+      'github.repositoryId': r.id,
+      'github.issueId': ref.data.id,
+    })
+    if (linked)
+      await notify(c, linked, { key: deliveryId }, 'GitHub comment ' + action)
+    await finish()
+    return { outcome: 'synchronized' }
+  }
+  if (event === 'issues' && ['deleted', 'transferred'].includes(action)) {
+    const ref = z.object({ id: z.number().int().positive() }).parse(issue)
+    await rows(c).updateOne(
+      {
+        projectId: r.projectId,
+        'github.repositoryId': r.id,
+        'github.issueId': ref.id,
+      },
+      {
+        $set: {
+          'bridge.state': 'Disconnected',
+          'bridge.error': 'Issue moved or deleted',
+        },
+        $unset: { 'bridge.lease': '', githubLease: '', githubUntil: '' },
+      },
+    )
+    await finish()
+    return { outcome: 'disconnected' }
+  }
   if (event === 'repository' && action === 'renamed') {
     await table.updateOne(
       { id: r.id, generation: r.generation, status: 'Completed' },
@@ -293,18 +426,25 @@ export async function routeEvent(
       'reopened',
       'assigned',
       'unassigned',
+      'milestoned',
+      'demilestoned',
+      'locked',
+      'unlocked',
     ].includes(action)
   )
     return { outcome: 'ignored' }
-  const p = await projects(c).findOne({ slug: r.projectId, archived: false })
   if (
-    !p ||
-    (!p.preferences.automatic &&
-      !p.preferences.metadata &&
-      !p.preferences.closure)
+    !p.preferences.automatic &&
+    !p.preferences.metadata &&
+    !p.preferences.closure
   )
     return { outcome: 'ignored' }
   const result = await ingest(c, service, p, r, issue, deliveryId, 'automatic')
+  const incoming = z
+    .object({ id: z.number().int().positive() })
+    .safeParse(issue)
+  if (incoming.success) await signal(c, r.projectId, r.id, incoming.data.id)
+  await finish()
   return {
     outcome: result?.created ? 'created' : result ? 'synchronized' : 'ignored',
     incidentId:

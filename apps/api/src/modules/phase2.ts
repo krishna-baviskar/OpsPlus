@@ -1,3 +1,4 @@
+import { bridgeRoutes } from './github/bridge.ts'
 import { directory, organisationRoutes } from './organisations.ts'
 import { mailer, type Message } from './auth/mail.ts'
 import { accountRoutes } from './auth/accounts.ts'
@@ -91,6 +92,7 @@ export async function phase2Routes(
           }),
         )
       }),
+      bridgeRoutes(database, config),
       issueRoutes(database, service),
     )
   }

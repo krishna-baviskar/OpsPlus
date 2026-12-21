@@ -151,6 +151,11 @@ afterAll(async () => {
         'incidentcounters',
         'githubIssues',
         'githubGrants',
+        'githubComments',
+        'githubHistory',
+        'githubDeliveries',
+        'githubLocks',
+        'githubPolicies',
         'repositories',
         'projects',
         'monitors',
@@ -1419,5 +1424,314 @@ it('scopes approved monitors, outages, SLA and recipient notifications and honou
       .expect(403)
   } finally {
     vi.unstubAllEnvs()
+  }
+})
+
+it('queues atomically, reconciles a lost creation response, and keeps verification independent', async () => {
+  const { processLink } = await import('../../src/modules/github/operations.ts')
+  const { rows } = await import('../../src/modules/github/link.ts')
+  const table = rows(connection)
+  const repo = 8501
+  const r = {
+    projectId: 'default',
+    id: repo,
+    name: 'sample/desk',
+    installation: 811,
+    status: 'Completed',
+    generation: randomUUID(),
+  }
+  await connection.collection('repositories').insertOne(r)
+  const submission = randomUUID()
+  const fields = {
+    title: 'Public summary',
+    body: 'Customer impact',
+    labels: [],
+    assignees: [],
+    milestone: null,
+  }
+  const input = {
+    submission,
+    githubPublication: { repo, confirmed: true, fields },
+    description: 'Private diagnosis',
+  }
+  await create({
+    ...input,
+    githubPublication: { ...input.githubPublication, repo: 999999 },
+  }).expect(404)
+  await create(input, 'viewer').expect(403)
+  const [one, two] = await Promise.all([
+    create(input).expect(201),
+    create(input).expect(201),
+  ])
+  const id = one.body.data._id
+  expect(two.body.data._id).toBe(id)
+  expect(one.body.data.synchronization).toBe('Pending')
+  const where = { _id: new Types.ObjectId(id) }
+  const path = '/api/projects/default/github/bridge/' + id
+  await api
+    .post(path)
+    .set('Authorization', bearer('viewer'))
+    .send({})
+    .expect(403)
+  const now = new Date().toISOString()
+  let issue = {
+    ...fields,
+    user: { login: 'fixture[bot]' },
+    id: 94568,
+    number: 44,
+    state: 'open',
+    created_at: now,
+    updated_at: now,
+    node_id: 'node',
+  }
+  let posts = 0
+  const requests: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      const u = new URL(url)
+      if (u.pathname === '/app/installations/811/access_tokens')
+        return Response.json({
+          token: 'fixture',
+          permissions: { issues: 'write' },
+          expires_at: new Date(Date.now() + 3600000).toISOString(),
+        })
+      if (u.pathname === '/repositories/8501')
+        return Response.json({ id: repo, full_name: r.name, private: false })
+      if (typeof init.body === 'string') requests.push(init.body)
+      if (
+        u.pathname === '/repos/sample/desk/issues' &&
+        init.method === 'POST'
+      ) {
+        posts++
+        issue = { ...issue, ...JSON.parse(String(init.body)) }
+        throw new TypeError('response lost')
+      }
+      if (u.pathname === '/repos/sample/desk/issues')
+        return Response.json([issue])
+      if (u.pathname.endsWith('/issues/44/comments'))
+        return Response.json({
+          id: 411,
+          created_at: now,
+          updated_at: now,
+          user: issue.user,
+          body: JSON.parse(String(init.body)).body,
+        })
+      if (u.pathname.endsWith('/issues/44')) {
+        if (init.method === 'PATCH')
+          issue = { ...issue, ...JSON.parse(String(init.body)) }
+        return Response.json(issue)
+      }
+      throw Error('Unexpected GitHub call')
+    }),
+  )
+  try {
+    const drain = async () => {
+      for (let i = 0; i < 12; i++)
+        if (!(await processLink(connection, config))) break
+    }
+    await Promise.all([drain(), drain()])
+    const pending = await table.findOne(where)
+    expect(pending?.bridge?.state).toBe('Retry scheduled')
+    expect(pending?.bridge?.sent).toBe(true)
+    expect(posts).toBe(1)
+    // Simulate process death after the send fence was persisted.
+    await table.updateOne(where, {
+      $set: {
+        'bridge.state': 'Synchronizing',
+        'bridge.until': new Date(0),
+        githubUntil: new Date(0),
+        githubLease: 'expired',
+      },
+    })
+    await drain()
+    const linked = await table.findOne(where)
+    expect(linked?.github?.issueId).toBe(issue.id)
+    expect(linked?.bridge?.state).toBe('Synchronized')
+    expect(posts).toBe(1)
+    const submit = async (action: string, extra: object) => {
+      const b = (await get(path).expect(200)).body.data
+      await api
+        .post(path)
+        .set('Authorization', bearer('admin'))
+        .send({
+          action,
+          confirmed: true,
+          key: b.key,
+          version: b.version,
+          ...extra,
+        })
+        .expect(202)
+      await drain()
+    }
+    await submit('comment', { comment: 'Public update' })
+    expect((await get(path)).body.data.comments[0].body).toBe('Public update')
+    await submit('edit', { fields: { ...fields, title: 'Changed' } })
+    expect(issue.title).toBe('Changed')
+    expect(requests.join()).not.toContain('Private diagnosis')
+    issue = {
+      ...issue,
+      state: 'closed',
+      title: 'External edit',
+      updated_at: new Date(Date.now() + 5000).toISOString(),
+    }
+    const payload = {
+      action: 'closed',
+      installation: { id: 811 },
+      repository: { id: repo },
+      issue,
+    }
+    const deliveryId = randomUUID()
+    await delivery(JSON.stringify(payload), { id: deliveryId }).expect(200)
+    expect(
+      (await delivery(JSON.stringify(payload), { id: deliveryId })).body.data
+        .outcome,
+    ).toBe('duplicate')
+    await drain()
+    const updated = await table.findOne(where)
+    expect(updated?.status).toBe('NEW')
+    expect(updated?.shortDescription).toBe('External edit')
+    expect(updated?.bridge?.review).toMatch(/review/)
+    expect(await table.countDocuments({ 'github.issueId': issue.id })).toBe(1)
+    issue = { ...issue, title: 'Concurrent' }
+    await submit('edit', { fields: { ...fields, title: 'Conflicting' } })
+    expect((await table.findOne(where))?.bridge?.state).toBe('Conflict')
+    expect(issue.title).toBe('Concurrent')
+    await submit('remote', {})
+    issue = {
+      ...issue,
+      state: 'open',
+      updated_at: new Date(Date.now() + 6000).toISOString(),
+    }
+    await submit('refresh', {})
+    const start = (await table.findOne(where))!.version
+    await move(id, 'IN_PROGRESS', start).expect(200)
+    await drain()
+    expect((await table.findOne(where))!.version).toBe(start + 1)
+    await move(id, 'RESOLVED', start + 1, resolution).expect(200)
+    await drain()
+    expect(issue.state).toBe('open')
+    await move(id, 'CLOSED', start + 2, {}, 'admin').expect(409)
+    await mutate(
+      id,
+      'post',
+      'verification',
+      { ...evidence, expectedVersion: start + 2 },
+      'reviewer',
+    ).expect(200)
+    await drain()
+    expect(issue.state).toBe('open')
+    await move(id, 'CLOSED', start + 3, {}, 'reviewer').expect(200)
+    await drain()
+    expect(issue.state).toBe('closed')
+    await move(
+      id,
+      'IN_PROGRESS',
+      start + 4,
+      { reason: 'Issue recurred.' },
+      'admin',
+    ).expect(200)
+    await drain()
+    expect(issue.state).toBe('open')
+    expect(requests.join()).not.toContain(resolution.resolutionNotes)
+    const comment = {
+      id: 515,
+      body: 'External note',
+      user: { login: 'visitor' },
+      created_at: now,
+      updated_at: now,
+    }
+    for (const action of ['created', 'edited', 'deleted', 'created']) {
+      await delivery(JSON.stringify({ ...payload, action, comment }), {
+        event: 'issue_comment',
+      }).expect(200)
+    }
+    const discussion = (await get(path)).body.data.comments
+    expect(discussion.filter((v: { id: number }) => v.id === 515)).toEqual([
+      expect.objectContaining({ deleted: true, body: '' }),
+    ])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}, 30000)
+
+it('supports additive dry-run migration and preserves existing links on replay', async () => {
+  const { migrateGithub } = await import('../../src/migrate-github.ts')
+  const { rows } = await import('../../src/modules/github/link.ts')
+  const table = rows(connection)
+  const r = {
+    projectId: 'default',
+    id: 8807,
+    name: 'demo/legacy',
+    installation: 9911,
+    status: 'Completed',
+    generation: randomUUID(),
+  }
+  await connection.collection('repositories').insertOne(r)
+  const id = (await create().expect(201)).body.data._id
+  const where = { _id: new Types.ObjectId(id) }
+  const github = {
+    repositoryId: r.id,
+    repositoryFullName: r.name,
+    issueId: 8811,
+    issueNumber: 1,
+    issueAuthor: 'sample',
+    issueUrl: 'https://github.com/demo/legacy/issues/1',
+    deliveryId: randomUUID(),
+  }
+  await table.updateOne(where, { $set: { github } })
+  expect((await migrateGithub(connection)).eligible).toBeGreaterThan(0)
+  expect((await table.findOne(where))?.githubReservation).toBeUndefined()
+  expect((await migrateGithub(connection, true)).updated).toBeGreaterThan(0)
+  expect((await migrateGithub(connection, true)).updated).toBe(0)
+  expect((await table.findOne(where))?.github).toEqual(github)
+}, 30000)
+it('restricts settings to admins and supports a private-by-default automation template and opt-out', async () => {
+  await connection.collection('repositories').updateOne(
+    { id: 8807 },
+    {
+      $setOnInsert: {
+        projectId: 'default',
+        id: 8807,
+        name: 'demo/legacy',
+        installation: 9911,
+        status: 'Completed',
+        generation: randomUUID(),
+      },
+    },
+    { upsert: true },
+  )
+  const path = '/api/projects/default/github/bridge/settings'
+  const body = { revision: 0, policy: { auto: true, defaultRepo: 8807 } }
+  await api
+    .post(path)
+    .set('Authorization', bearer('engineer'))
+    .send(body)
+    .expect(403)
+  await api
+    .post(path)
+    .set('Authorization', bearer('admin'))
+    .send(body)
+    .expect(200)
+  await api
+    .post(path)
+    .set('Authorization', bearer('admin'))
+    .send(body)
+    .expect(409)
+  const { rows } = await import('../../src/modules/github/link.ts')
+  for (const githubOptOut of [true, false]) {
+    const id = (
+      await create({
+        submission: randomUUID(),
+        githubOptOut,
+        shortDescription: 'Never share this title',
+      }).expect(201)
+    ).body.data._id
+    const row = await rows(connection).findOne({ _id: new Types.ObjectId(id) })
+    if (githubOptOut) expect(row?.bridge).toBeUndefined()
+    else
+      expect(row?.bridge?.desired?.title).toBe(
+        'OpsPlus incident ' + row?.incidentNumber,
+      )
   }
 })

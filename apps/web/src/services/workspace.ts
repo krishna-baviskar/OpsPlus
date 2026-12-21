@@ -9,6 +9,7 @@ export type User = {
   isActive: boolean
 }
 export type Incident = {
+  projectId?: string
   _id: string
   incidentNumber: string
   allowedActions?: Record<string, string>

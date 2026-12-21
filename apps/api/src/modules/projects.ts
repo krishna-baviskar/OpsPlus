@@ -391,6 +391,7 @@ export function projectRoutes(
     res.locals.actor = effective(p, actor)
     if (
       req.method !== 'GET' &&
+      !/^\/github\/bridge\/[a-f0-9]{24}$/.test(req.path) &&
       !/^\/github\/issues\/\d+\/convert$/.test(req.path)
     )
       permit(res.locals.actor, 'ADMIN')

@@ -83,6 +83,13 @@ export function incidentModels(connection: Connection) {
       verifiedBy: userReference,
       evidenceReferences: [String],
       github,
+      githubLease: { type: String, select: false },
+      githubUntil: { type: Date, select: false },
+      githubReservation: { type: String, select: false },
+      bridge: { type: Schema.Types.Mixed, select: false },
+      githubRequest: { type: String, select: false },
+      githubDirty: { type: Boolean, select: false },
+      githubRevision: { type: Number, select: false },
       notifiedVersion: { type: Number, select: false },
       monitorId: String,
       signalId: String,
@@ -113,6 +120,14 @@ export function incidentModels(connection: Connection) {
       },
     },
   )
+  schema.index({ githubReservation: 1 }, { unique: true, sparse: true })
+  schema.index({ githubRequest: 1 }, { unique: true, sparse: true })
+  schema.index({ 'bridge.state': 1, 'bridge.next': 1 }, { sparse: true })
+  schema.index(
+    { githubDirty: 1 },
+    { partialFilterExpression: { githubDirty: true } },
+  )
+  schema.index({ 'bridge.key': 1 }, { unique: true, sparse: true })
   schema.index({ projectId: 1, createdAt: -1, _id: -1 })
   schema.index({ projectId: 1, status: 1, createdAt: -1 })
   schema.index({ signalId: 1 }, { unique: true, sparse: true })

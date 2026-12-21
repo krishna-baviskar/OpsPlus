@@ -1,5 +1,7 @@
 # GitHub Issues integration
 
+For bidirectional synchronization, see the [operator guide](github-bridge.md) and [local verification report](github-bridge-report.md).
+
 For multiple projects and automatic imports use the [GitHub App setup](projects.md). The following legacy workflow is limited to the default workspace.
 
 ## Legacy repository webhooks

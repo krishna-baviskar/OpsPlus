@@ -1,3 +1,4 @@
+import { LinkedIssue } from './GitHubBridge'
 import { Pending } from '../components/ui/Kit'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -351,6 +352,7 @@ export default function Detail() {
               </>
             )}
           </section>
+          <LinkedIssue key={item._id} item={item} />
           {visible && (
             <section className="panel">
               <div className="row">
