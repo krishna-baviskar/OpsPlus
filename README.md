@@ -12,6 +12,7 @@
 [![GitHub App](https://img.shields.io/badge/GitHub-Issue%20sync-24292F?style=flat-square&logo=github&logoColor=white)](docs/github-bridge.md)
 [![Code0 in VS Code](https://img.shields.io/badge/Code0-VS%20Code%20extension-6846D4?style=flat-square)](docs/code0-experience.md)
 [![Vercel guide](https://img.shields.io/badge/Vercel-Deploy%20guide-141414?style=flat-square&logo=vercel&logoColor=white)](docs/vercel.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 [Open OpsPlus](https://opspluse.vercel.app) · [Watch the 3:36 tour](https://raw.githubusercontent.com/krishna-baviskar/OpsPlus/main/docs/opsplus-demo.mp4) · [User handbook](docs/handbook.md) · [Troubleshooting](docs/troubleshooting.md) · [All guides](docs/README.md)
 
@@ -200,9 +201,20 @@ npm run test:vercel -w @opsplus/api
 
 Browser suites require local Chrome. Run them sequentially because some share ports. [Browser commands and release checklist](docs/runbook.md#verify-a-release)
 
+## Project policies and community
+
+- [MIT License](LICENSE) — copyright & reuse terms for OpsPlus source code.
+- [Contributing guide](CONTRIBUTING.md) — local setup, pull request workflow, and verification checklist.
+- [Accessibility statement](ACCESSIBILITY.md) — implemented accessibility practices, automated test scope, and how to report barriers.
+- [Security policy](SECURITY.md) — private vulnerability reporting and operator security references.
+
 ## Get help
 
 Start with the [symptom guide](docs/troubleshooting.md). If the problem persists, [open an issue](https://github.com/krishna-baviskar/OpsPlus/issues/new) with the page, approximate UTC time, version, expected result, actual result and sanitized request ID. Never post private invitation links, recovery keys, cookies, tokens, environment files or customer records.
 
 [Privacy Policy](https://opspluse.vercel.app/privacy) · [Terms of Service](https://opspluse.vercel.app/terms) · [Policy source](apps/web/src/legal/legalContent.ts) · [Documentation index](docs/README.md)
+
+---
+
+**Author & Maintainer:** Krishna Baviskar · **Email:** [krishnabaviskar40@gmail.com](mailto:krishnabaviskar40@gmail.com)
 

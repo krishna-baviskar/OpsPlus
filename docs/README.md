@@ -1,4 +1,4 @@
-﻿# OpsPlus documentation
+# OpsPlus documentation
 
 [Project overview](../README.md) · [Application](https://opspluse.vercel.app) · [Watch the local tour](opsplus-demo.mp4) · [Text transcript](demo-transcript.md)
 
@@ -32,4 +32,6 @@
 Use the handbook and runbook for current instructions. Phase reports, baselines and review records are historical snapshots. Their test totals, deployment assumptions and screenshots belong to those checkpoints.
 
 [Privacy Policy](https://opspluse.vercel.app/privacy) · [Terms of Service](https://opspluse.vercel.app/terms) · [Versioned policy text](../apps/web/src/legal/legalContent.ts)
+
+[MIT License](../LICENSE) · [Contributing](../CONTRIBUTING.md) · [Accessibility](../ACCESSIBILITY.md) · [Security policy](../SECURITY.md)
 
