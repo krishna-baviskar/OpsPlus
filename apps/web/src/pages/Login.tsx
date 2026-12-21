@@ -230,6 +230,11 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <Activity />
           Infrastructure status
         </Link>
+        <nav className="auth-legal-links" aria-label="Legal links">
+          <Link to="/privacy">Privacy Policy</Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/terms">Terms of Service</Link>
+        </nav>
       </section>
     </main>
   )

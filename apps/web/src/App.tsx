@@ -40,6 +40,7 @@ import Projects, { ProjectSummary } from './pages/Projects'
 import Shell from './pages/Shell'
 const Reliability = lazy(() => import('./pages/Reliability'))
 const Landing = lazy(() => import('./landing/Landing'))
+const LegalPage = lazy(() => import('./legal/LegalPage'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Explorer = lazy(() => import('./pages/Explorer'))
 const Create = lazy(() => import('./pages/Create'))
@@ -108,8 +109,12 @@ export function App() {
     },
     [cache],
   )
+  const location = useLocation()
+  const navigate = useNavigate()
+  const isLegalRoute =
+    location.pathname === '/privacy' || location.pathname === '/terms'
   useEffect(() => {
-    if (!restore) return
+    if (!restore || isLegalRoute) return
     let active = true
     void restoreSession(restore)
       .then((session) => {
@@ -127,7 +132,7 @@ export function App() {
     return () => {
       active = false
     }
-  }, [restore, retry, signOut, startSession])
+  }, [restore, retry, signOut, startSession, isLegalRoute])
   useEffect(() => {
     if (auth) {
       const timer = setTimeout(
@@ -143,8 +148,6 @@ export function App() {
       return () => clearTimeout(timer)
     }
   }, [toast])
-  const location = useLocation()
-  const navigate = useNavigate()
   const [last, save] = useState('all')
   const chosen = new URLSearchParams(location.hash.slice(1)).get('p')
   const historyAction = useNavigationType()
@@ -174,6 +177,18 @@ export function App() {
     !location.state.from.includes('\\')
       ? location.state.from
       : undefined
+  if (isLegalRoute) {
+    return (
+      <Boundary>
+        <Suspense fallback={<RouteLoadingOverlay />}>
+          <StartupReady />
+          <LegalPage
+            doc={location.pathname === '/privacy' ? 'privacy' : 'terms'}
+          />
+        </Suspense>
+      </Boundary>
+    )
+  }
   if (restore) {
     if (!failed) return <RouteLoadingOverlay />
     return (

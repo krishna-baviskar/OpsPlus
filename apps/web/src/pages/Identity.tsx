@@ -313,6 +313,11 @@ export default function Identity({ session }: { session?: Session }) {
                       {signIn}
                     </div>
                   )}
+                  <small className="auth-legal-note">
+                    Before joining, review the{' '}
+                    <Link to="/privacy">Privacy Policy</Link> and{' '}
+                    <Link to="/terms">Terms of Service</Link>.
+                  </small>
                 </>
               ) : (
                 !error && <Signal>Checking invitation…</Signal>
@@ -435,6 +440,13 @@ export default function Identity({ session }: { session?: Session }) {
                         ? 'Use recovery key'
                         : 'Older account? Use email recovery'}
                   </button>
+                )}
+                {signup && (
+                  <small className="auth-legal-note">
+                    By creating an account, you acknowledge that you have read
+                    the <Link to="/privacy">Privacy Policy</Link> and agree to
+                    the <Link to="/terms">Terms of Service</Link>.
+                  </small>
                 )}
                 <div className="identity-links">
                   {signup ? 'Already have an account? ' : ''}

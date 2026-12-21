@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Brand } from '../components/ui/Kit'
 import { Choices } from './engine'
 import video from '../../../../docs/opsplus-demo.mp4?url'
 const images = import.meta.glob(
-  '../../../../docs/screenshots/phase-06/{login,dashboard,explorer,creation,investigation,verification,monitoring,notifications}.png',
+  '../../../../docs/screenshots/workflows/{login,dashboard,explorer,creation,investigation,verification,monitoring,notifications}.png',
   { eager: true, query: '?url', import: 'default' },
 ) as Record<string, string>
 const gallery = [
@@ -17,19 +18,29 @@ const gallery = [
   'notifications',
 ]
 const chapters = [
-  'Sign in & explore',
-  'Create & assign',
-  'Resolution & GitHub',
-  'Monitoring & SLA',
-  'Recovery',
+  'Overview',
+  'Sign in',
+  'Team access',
+  'Projects & GitHub',
+  'Dashboard',
+  'Create & publish',
+  'Investigation',
   'Independent review',
-  'Closure & mobile',
+  'Mobile',
+  'Monitoring',
+  'SLA & notifications',
+  'Recovery & closure',
 ]
-const seconds = [0, 30, 70, 100, 140, 160, 200]
+const seconds = [0, 8, 32, 40, 80, 88, 112, 128, 144, 160, 176, 192]
 const repo = 'https://github.com/krishna-baviskar/OpsPlus'
-const docs = repo + '/blob/2f05bd881b224625ca60d1a592ea3e366d930b56/'
+const docs = repo + '/blob/main/'
 const destinations: Record<string, string> = {
   'GitHub repository': repo,
+  'User handbook': docs + 'docs/handbook.md',
+  Troubleshooting: docs + 'docs/troubleshooting.md',
+  'Sign-in & linked accounts': docs + 'docs/oauth.md',
+  'GitHub issue sync': docs + 'docs/github-bridge.md',
+  'Deployment & operations': docs + 'docs/runbook.md',
   README: docs + 'README.md',
   Architecture: docs + 'docs/architecture.md',
   'Local setup': docs + 'docs/setup.md',
@@ -56,7 +67,7 @@ const faq = [
   ],
   [
     'How does GitHub connect?',
-    'The adapter validates signed issue events from allowed repositories. Opening an issue with the bug label or adding it later can create an incident.',
+    'Connect repositories in project settings. The GitHub App imports issues and can publish approved changes with write permission. GitHub sign-in is separate.',
   ],
   [
     'What prevents duplicates?',
@@ -109,11 +120,12 @@ function Media() {
   const name = gallery[index]!
   return (
     <section id="recording" className="stage">
-      <span className="eyebrow">Recorded walkthrough · 3 min 50 sec</span>
-      <h2>See the original workspace in action.</h2>
+      <span className="eyebrow">Recorded walkthrough · 3 min 36 sec</span>
+      <h2>Follow an incident from report to closure.</h2>
       <p>
-        Captioned local demonstration with synthetic data. The recording and
-        gallery show an earlier interface.
+        This silent tour uses local accounts, synthetic data and simulated
+        external services.{' '}
+        <a href={docs + 'docs/demo-transcript.md'}>Read the transcript</a>
       </p>
       <video
         controls
@@ -174,8 +186,8 @@ export function Resources() {
           <span className="eyebrow">Developer resources</span>
           <h2>Read the implementation.</h2>
           <p>
-            These guides refer to the published repository snapshot. Release
-            verification summarizes the later local candidate.
+            Find a workflow, troubleshoot a problem or set up your own
+            installation. The guides follow the main branch.
           </p>
         </div>
         <div className="glass directory">
@@ -228,6 +240,13 @@ export function Footer({ access }: { access: ReactNode }) {
         {access}
         <a href="#demo">Explore Demo</a>
         <a href="#faq">FAQ</a>
+      </div>
+      <div className="footer-legal">
+        <span>OpsPlus Beta · Free to use</span>
+        <nav aria-label="Legal links">
+          <Link to="/privacy">Privacy Policy</Link>
+          <Link to="/terms">Terms of Service</Link>
+        </nav>
       </div>
     </footer>
   )

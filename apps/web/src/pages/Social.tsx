@@ -1,5 +1,5 @@
-﻿import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { Github, LoaderCircle } from 'lucide-react'
 import { request, useSession, useData } from '../services/workspace'
 import {
@@ -183,6 +183,11 @@ export function Social({
         ))}
       </div>
       {error && <small role="alert">{error}</small>}
+      <small className="social-legal-note">
+        Review the <Link to="/privacy">Privacy Policy</Link> and{' '}
+        <Link to="/terms">Terms of Service</Link> before continuing with a
+        provider.
+      </small>
     </div>
   )
 }

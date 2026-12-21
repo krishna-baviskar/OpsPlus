@@ -1,9 +1,10 @@
-﻿import { mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 export async function journey({ page, web, root, login, assert }) {
   const folder = root + 'docs/screenshots/oauth/'
   mkdirSync(folder, { recursive: true })
   const button = (name) => page.getByRole('button', { name, exact: true })
   const shot = async (name) => {
+    await page.locator('.op-skip').waitFor({ state: 'hidden' })
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: folder + name + '.png', fullPage: true })
   }
@@ -48,7 +49,9 @@ export async function journey({ page, web, root, login, assert }) {
       )
       assert(
         await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth + 1,
+          () =>
+            document.documentElement.scrollWidth <= innerWidth + 1 &&
+            document.documentElement.scrollHeight <= innerHeight + 1,
         ),
       )
     }

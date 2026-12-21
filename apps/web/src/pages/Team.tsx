@@ -1012,6 +1012,22 @@ export function Account() {
         </Modal>
       )}
       {error && <p role="alert">{error}</p>}
+      <section className="panel desk-stack legal-account-card">
+        <h2>Legal and privacy</h2>
+        <p>
+          Review how OpsPlus handles account, organisation, incident, and
+          integration data. Self-service account deletion and data export are
+          not yet available; a monitored privacy contact awaits owner
+          confirmation.
+        </p>
+        <div className="desk-line">
+          <Link to="/privacy">Privacy Policy</Link>
+          <Link to="/terms">Terms of Service</Link>
+          <button type="button" onClick={() => select('Connected Accounts')}>
+            Connected Accounts
+          </button>
+        </div>
+      </section>
     </div>
   )
 }

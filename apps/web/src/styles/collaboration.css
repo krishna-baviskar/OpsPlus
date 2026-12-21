@@ -1,4 +1,4 @@
-﻿.auth-links,
+.auth-links,
 .identity-links {
   display: flex;
   gap: 10px 18px;
@@ -220,6 +220,33 @@
 }
 .login .auth > :is(.auth-links, a) {
   position: static;
+}
+.auth-legal-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--soft);
+}
+.auth-legal-links a {
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.auth-legal-links a:hover {
+  color: var(--link);
+}
+.auth-legal-note,
+.social-legal-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--soft);
+  text-align: center;
+}
+.legal-account-card .desk-line {
+  gap: 10px 18px;
 }
 .login .auth form {
   min-width: 0;

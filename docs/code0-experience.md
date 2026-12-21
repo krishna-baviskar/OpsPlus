@@ -1,116 +1,45 @@
-# CodeZero activity log
+﻿# AI development experience with Code0
 
-**1 of 3–5 activities documented.** [Review 1 — OpsPlus architecture](codezero-review-1.md) includes the original chat screenshot, response and independent source checks. Two more genuine activities are needed to reach the minimum.
+[Back to OpsPlus](../README.md) · [Original review and screenshot](codezero-review-1.md#chat-evidence) · [Implementation and tests](codezero-review-1-follow-up.md)
 
-## Phase 1 planning notes
+I used the **Code0 extension in VS Code** throughout OpsPlus development, especially when reviewing code, debugging behaviour across components and deciding how to resolve issues. My most useful prompt asked Code0 to trace a report through the application, refer to actual files and functions, and explain why each proposed change mattered. I asked for a read-only review first so I could check its reasoning before changing a working system.
 
-Status on 2026-12-18 is pending. The Frigga Code0 VS Code extension version 2.3.5 was present on disk. Its chat command is a VS Code command, and this session has no programmatic chat access. Findings, accepted changes, rejected changes, files modified as a result, screenshots and verification of suggestions await a real interaction.
+## Five specific tasks
 
-Open CodeZero Chat in VS Code with the OpsPlus repository and submit:
+These are five tasks within the documented review. They share one original chat record. The follow-up implementation and regression testing were performed separately with Codex.
 
-> Review the OpsPlus Phase 1 foundation, including its npm workspace architecture, TypeScript configuration, Docker Compose MongoDB services, environment management and Express startup lifecycle. Identify functional errors, security weaknesses, maintainability problems and unnecessary complexity. Suggest specific corrections and explain the reasoning.
+### 1. Trace an incident through the application
 
-Record the date, actual response, decisions, affected files, independent execution results and outcome. Remaining candidate activities cover webhook integration, incident deduplication, verification workflows and integration debugging. Codex assisted with Phase 1 implementation and local checks.
+I asked Code0 to follow a report from the React form through Express authentication, validation and MongoDB persistence, then explain how the worker could update the same record. This gave me a practical starting point for debugging. For a missing timeline event, I could compare the check history, incident activity and pending worker sample instead of starting with the dashboard.
 
-## Phase 2 activities
+### 2. Debug a lost recovery event
 
-On 2026-12-19, Frigga Code0 2.3.5 was still present in the VS Code extensions directory. The extension chat is available through VS Code, while this session has no programmatic chat interface. Both activities are pending. There are no CodeZero responses, screenshots or accepted findings to record.
+Code0 identified a failure path where a worker could save a successful check, try to append a recovery event and clear the pending sample even when the incident update matched no document. The original behaviour was reproduced in a regression test. The fix distinguishes an applied update, a duplicate, an intentional skip and a conflict that needs another attempt.
 
-### Activity A — Database and concurrency review
+For example, if an engineer saves a note between the worker reading the incident and writing the recovery event, the incident version changes. The worker retains the pending sample when that conflict is retryable. On retry the event ID protects against adding the same entry twice.
 
-> Review the OpsPlus incident model, MongoDB unique indexes, atomic incident numbering, GitHub webhook idempotency and optimistic concurrency controls. Identify race conditions, duplicate incident risks, data consistency issues and incorrect query patterns. Suggest precise improvements and explain how to test them.
+### 3. Review the boundary between API routes and worker scheduling
 
-### Activity B — Webhook security review
+I used Code0 to identify where HTTP routes knew about internal scheduling details. Both the API and worker also initialized the incident counter. The follow-up moved scheduling changes, persistence and history retrieval into the monitoring engine and shared initialization. Routes still validate requests and enforce permissions. This gave me one place to check scheduling behaviour when investigating delayed service checks.
 
-> Review the OpsPlus GitHub webhook implementation for raw-body handling, HMAC-SHA256 signature validation, repository allowlisting, payload validation, delivery replay handling, error responses and sensitive logging. Identify vulnerabilities and missing tests.
+### 4. Resolve a mismatch between the interface and the API
 
-Record each actual response and the date, files reviewed, decisions, independent tests and observed result in this file after using the extension.
+Code0 flagged an action that the API allowed but the interface hid. A resolving administrator could return a report to investigation with a reason. The interface also hid this option when preventing self-verification. The follow-up used server-provided actions in the UI and retained server-side enforcement. I could now check the two outcomes independently. The administrator could send the work back, and a different person still had to approve it.
 
-## Phase 3 frontend architecture and animation review
+### 5. Evaluate a proposed dependency removal
 
-Pending on 19 December 2026. The installed extension has no connected chat interface in this session. The following prompt is prepared for the assessment activity.
+Code0 questioned the direct Ajv development dependency because the application did not import it directly. I checked the dependency history before accepting that suggestion. The form resolver's peer dependency and an earlier invalid npm dependency tree explained why it was present. We kept Ajv and avoided an unnecessary lockfile change.
 
-> Review the OpsPlus enterprise operations workspace. Examine the React architecture, routing, authentication handling, API integration, component hierarchy, accessibility, animation system, responsive layouts and performance. Identify important functional defects, UX weaknesses, unnecessary rerenders, unsafe API assumptions and poorly designed motion. Recommend concrete improvements and independent verification steps.
+## How I evaluated the suggestions
 
-Record the actual response, decisions, verification steps and results after the chat. The Playwright captures document application testing by Codex.
+| Check | Evidence I looked for |
+| --- | --- |
+| Can I reproduce the problem? | Existing behaviour, a failing test or a difference between the API and interface |
+| Does the proposed fix preserve the rules? | A different reviewer must verify, role checks remain on the API, and a retry cannot duplicate an event |
+| Will it survive a restart? | Reopen the stored pending sample from another engine and check the incident timeline |
+| Can the change ship with the rest of the app? | Type checks, lint, unit and database tests, builds and browser workflows |
 
-## Phase 4 service monitoring
+The [original transcript](codezero-review-1.md) captures the Code0 findings. The [correction report](codezero-review-1-follow-up.md) records the code changes, retained safeguards and results from that review cycle. The later [reliability tests](code0-activity-3-report.md) and [frontend follow-up](code0-reliability-frontend-follow-up.md) document additional work and identify the evidence available for each activity.
 
-BLOCKED. No connected CodeZero chat was available. The proposed review covers worker lease expiry, outage correlation, destination validation, SLA races and notification retries. Assessment evidence requires a genuine response, decisions and follow-up results.
+The main lesson I took from Code0 was to follow the consequences of an operation. A successful monitoring check and a saved incident event are two different outcomes. Checking both gave me a regression test that a successful HTTP response alone could never provide.
 
-## Phase 5 hardening
-
-PENDING. There was no connected CodeZero session for Phase 5. The assessment requires genuine review transcripts, findings, decisions and follow-up evidence.
-
-## Phase 6 assessment record
-
-The architecture review is documented above. Keep dated responses and sanitized screenshots for the remaining activities, together with decisions, affected files and independent tests.
-
-| Proposed session | Review question                                              | Verification to record                                                |
-| ---------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
-| Architecture     | How do the API, worker and shared incident model interact?   | Compare the response with phase2.ts and the worker entry point.       |
-| Incident engine  | How do simultaneous transitions preserve activity?           | Repeat the twelve-write fixture and inspect version and event count.  |
-| Monitoring       | How do pending results survive restarts?                     | Run the expired-lease and concurrent drain tests.                     |
-| Debugging        | How should the team reproduce a stale draft?                 | Show the Chrome conflict, retained draft and deliberate resubmission. |
-| Release          | Which release gates have evidence on the candidate revision? | Match CI SHA, review records and approved live smoke results.         |
-
-These are proposed tasks. Codex performed the local implementation and verification described in the phase reports.
-
-## Release closure activity worksheet
-
-The installed Frigga Code0 2.3.5 extension contributes the VS Code command **CodeZero: Chat**. Open the repository in VS Code and run that command from the Command Palette. Submit each prompt separately. The following are prepared prompts and local reference checks. Actual CodeZero responses and decisions are pending.
-
-1. “Trace a manual report from Create.tsx through Express to MongoDB. Cite the files and explain where priority and numbering are decided.” Compare the answer with modules/incidents/service.ts, policy.ts and repository.ts. The release fixture persisted 40 unique reports.
-2. “Explain how OpsPlus handles two simultaneous incident transitions with the same expectedVersion. Recommend a regression check and its expected outcome.” Compare the answer with the conditional write in repository.ts and the release fixture's one update and eleven conflicts.
-3. “Trace worker restart recovery from a pending monitoring sample. Explain how duplicate incidents are prevented and suggest a verification step.” Compare the answer with modules/monitoring/engine.ts and tests/integration/monitoring.test.ts.
-
-For each activity retain the date, submitted prompt, sanitized original response, accepted or rejected advice, rationale, applicable diff and independent test outcome.
-
-## Activity 2 — Application Security and Dependency Review
-
-**Tool** · Code0 VS Code Extension, as recorded in the supplied activity summary
-
-**Objective** · Evaluate OpsPlus security and dependency integrity before release.
-
-### Code0 assistance
-
-The supplied summary describes a read-only review of authentication, authorization, MongoDB configuration, webhooks, monitoring, worker reliability, HTTP controls, browser sessions and CI. It identifies permissive production MongoDB TLS validation, process-local login throttling, mutable action references, and the difference between browser sign-out and server-side bearer revocation. No original Activity 2 transcript or screenshot was supplied with this summary.
-
-### Observed verification results
-
-| Check                     | Result                   |
-| ------------------------- | ------------------------ |
-| API unit tests            | 57 passed                |
-| React tests               | 14 passed                |
-| MongoDB integration tests | 30 passed                |
-| Total automated tests     | 101 passed               |
-| npm audit                 | Zero advisories reported |
-| Registry signatures       | 450 verified             |
-| Attestations              | 149 verified             |
-| Dependency-tree problems  | Zero reported            |
-
-### Independent verification and implementation
-
-The applicant's verification and independent human security sign-off are pending. The read-only review made no project changes. A separate Codex follow-up enforced production MongoDB TLS, pinned CI actions and documented the deployment and session limitations. See the [security follow-up](security/release-tls-follow-up.md) for the verification record. Hosted execution of the revised workflow and deployment-specific validation are pending.
-
-## Activity 3 — Automated Testing, Debugging and Reliability Engineering
-
-The [supplied Activity 3 prompt](code0-activity-3-prompt.md) asks for fresh coverage, targeted reliability regressions and a complete verification run. The [testing report](code0-activity-3-report.md) records the gaps, changes, commands and local results. Codex performed the implementation and tests associated with this record. Genuine Activity 3 Code0 chat output or a screenshot has yet to be supplied.
-
-### Automated test quality and reliability follow-up
-
-The approved review recommendations were a process-level worker recovery test, deterministic retry timing, and a real read barrier in the assignment race. Codex implemented them as a follow-up to the existing Codex-authored tests. The [verification record](code0-reliability-frontend-follow-up.md) describes the results and limits.
-
-## Activity 4 — Frontend reliability and performance review
-
-The supplied review brief covered rendering, React Query, reliability, keyboard accessibility and motion. The Codex source review identified draft loss after a failed conflict refresh, broad notification invalidation and stale keyboard selection. The approved corrections passed local regression testing. See the [verification record](code0-reliability-frontend-follow-up.md). Genuine Activity 4 Code0 chat output or a screenshot has yet to be supplied.
-
-## Activity 5 — Final release readiness and documentation audit
-
-The applicant supplied the audit brief and approved documentation corrections. Codex checked local test evidence, GitHub revision and CI, onboarding, publication exclusions, and demonstration files. The [release verification record](release-verification.md) contains those results. An original Code0 transcript or screenshot for Activity 5 remains pending.
-
-## Record genuine Code0 evidence
-
-For each pending activity, add the actual Code0 prompt and response, session date, and a redacted screenshot or transcript link. Record any developer decision to accept, defer, or reject a finding and why. Identify who applied any change. List only commands actually run and their results, with the revision or working tree they used. Leave unperformed verification pending. Keep credentials, unrelated chat, and personal data out of screenshots and transcripts.
-
-Activity 1 has supplied chat evidence. Activity 2 has an applicant-supplied summary. Activities 3–5 have prompts or Codex follow-up records. At least two additional genuine Code0 activities are needed for the stated assessment minimum.

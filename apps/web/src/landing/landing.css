@@ -637,6 +637,33 @@
   margin: 9px 0;
   color: var(--ink2);
 }
+.landing footer .footer-legal {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--stroke);
+  font-size: 13px;
+  color: var(--ink2);
+}
+.landing footer .footer-legal nav {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+}
+.landing footer .footer-legal a {
+  display: inline-flex;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.landing footer .footer-legal a:hover {
+  color: var(--purple);
+}
 .landing :is(.enter, .steps li, details[open] > :not(summary)) {
   animation: lift 0.22s var(--ease) backwards;
 }

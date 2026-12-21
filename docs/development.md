@@ -1,5 +1,7 @@
 # Development
 
+Read the [Code0 development experience](code0-experience.md) for five specific review and debugging tasks, the follow-up fixes and an example of a suggestion that was declined.
+
 The apps/api workspace owns Express, the MongoDB lifecycle and HTTP tests. The apps/web workspace owns the React shell, routing, query state and status API client. Vite forwards /api to 127.0.0.1:4000 by default. Set API_PROXY_TARGET for a different development backend or VITE_API_BASE for a public API base path. Keep database credentials outside the web workspace.
 
 Run npm.cmd run dev for concurrent reload, or use dev:web and dev:api independently. Run npm.cmd run format to apply Prettier and npm.cmd run lint to check TypeScript source. Build output goes to the workspace dist directories. Run npm.cmd start -w @opsplus/api from the root to start the compiled API. Host the web build through a server that routes /api to Express and supports SPA fallback.
