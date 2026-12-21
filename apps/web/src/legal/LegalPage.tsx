@@ -65,6 +65,9 @@ function renderCell(text: string) {
       </a>
     )
   }
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+    return <a href={'mailto:' + text}>{text}</a>
+  }
   return text
 }
 

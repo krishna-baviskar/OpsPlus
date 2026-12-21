@@ -131,8 +131,12 @@ describe('Legal pages and public routing', () => {
     ]) {
       expect(combined.toLowerCase()).not.toContain(forbidden)
     }
-    expect(combined).toContain(OPSPLUS_SITE.legalOperatorPlaceholder)
-    expect(combined).toContain(OPSPLUS_SITE.contactPlaceholder)
+    expect(combined).toContain(OPSPLUS_SITE.legalOperator)
+    expect(combined).toContain(OPSPLUS_SITE.contactEmail)
+    expect(combined).toContain('MIT License')
+    expect(combined).not.toContain('Legal operator full name]')
+    expect(combined).not.toContain('Monitored privacy and support contact email]')
+    expect(combined).not.toContain('does not currently include a root LICENSE file')
   })
 
   it('exposes legal links on landing footer, login, register, and invite pages', async () => {

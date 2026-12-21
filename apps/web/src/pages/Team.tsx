@@ -1017,8 +1017,11 @@ export function Account() {
         <p>
           Review how OpsPlus handles account, organisation, incident, and
           integration data. Self-service account deletion and data export are
-          not yet available; a monitored privacy contact awaits owner
-          confirmation.
+          not yet available; contact{' '}
+          <a href="mailto:krishnabaviskar40@gmail.com">
+            krishnabaviskar40@gmail.com
+          </a>{' '}
+          for privacy or data requests.
         </p>
         <div className="desk-line">
           <Link to="/privacy">Privacy Policy</Link>

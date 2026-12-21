@@ -54,13 +54,11 @@ export const OPSPLUS_SITE = {
   pricing: 'Free to use',
   stage: 'Beta / early access',
   jurisdiction: 'India',
-  legalOperatorPlaceholder:
-    '[OWNER CONFIRMATION REQUIRED: Legal operator full name]',
-  contactPlaceholder:
-    '[OWNER CONFIRMATION REQUIRED: Monitored privacy and support contact email]',
+  legalOperator: 'Krishna Baviskar',
+  contactEmail: 'krishnabaviskar40@gmail.com',
   effectiveDatePlaceholder: 'Pending owner confirmation',
   lastUpdated: '2026-12-21',
-  version: '1.0.0-draft.1',
+  version: '1.0.0-draft.2',
   reviewStatus: 'Draft for owner and legal review — not finalized for publication',
 } as const
 
@@ -84,7 +82,7 @@ export const privacyDocument: LegalDocument = {
     {
       label: 'Operator & stage',
       value:
-        'Independently operated beta (India), currently free to use. Legal operator name and contact email await owner confirmation.',
+        'Operated by Krishna Baviskar (individual developer, India) as a free beta. Contact: krishnabaviskar40@gmail.com.',
     },
     {
       label: 'Sign-in methods',
@@ -134,7 +132,7 @@ export const privacyDocument: LegalDocument = {
           type: 'callout',
           tone: 'pending',
           title: 'Pre-publication review notice',
-          text: 'This document is a review draft prepared from an audit of the OpsPlus repository. Several legal and operational facts (including legal operator name, monitored privacy/support email, hosting/database regions, backup schedules, retention periods, and minimum age) are marked for owner confirmation before public finalization.',
+          text: 'This document is a review draft prepared from an audit of the OpsPlus repository. Operator identity (Krishna Baviskar) and contact email (krishnabaviskar40@gmail.com) are confirmed; hosting/database regions, worker host, backup schedules, retention periods, minimum age, and effective date remain marked for confirmation before final publication.',
         },
       ],
     },
@@ -154,11 +152,14 @@ export const privacyDocument: LegalDocument = {
           rows: [
             ['Product name', OPSPLUS_SITE.name],
             ['Operator type', OPSPLUS_SITE.operatorType + ' (confirmed)'],
-            ['Legal operator name', OPSPLUS_SITE.legalOperatorPlaceholder],
+            ['Legal operator name', OPSPLUS_SITE.legalOperator + ' (confirmed)'],
             ['Jurisdiction', OPSPLUS_SITE.jurisdiction + ' (confirmed)'],
             ['Product stage', OPSPLUS_SITE.stage + ' (confirmed)'],
             ['Pricing', OPSPLUS_SITE.pricing + ' (confirmed)'],
-            ['Privacy & support contact', OPSPLUS_SITE.contactPlaceholder],
+            [
+              'Privacy & support contact',
+              OPSPLUS_SITE.contactEmail,
+            ],
           ],
         },
         {
@@ -200,7 +201,7 @@ export const privacyDocument: LegalDocument = {
             'Incident and operational content: short description, detailed description, category, subcategory, service name, environment, impact, urgency, tags, assignment group, assignee selection, internal work notes, resolution code and notes, verification method, test performed, expected and actual results, verification notes, evidence references, and status-change reasons.',
             'GitHub publication fields (optional): repository selection, public issue title, body, labels, assignees, milestone, and explicit public comments submitted through the GitHub bridge.',
             'Monitoring settings (administrator only, optional): service name, description, operator-approved HTTPS endpoint URL, environment, service type, criticality flag, owner group, check interval, timeout, failure/recovery thresholds, and expected HTTP status codes.',
-            'Communications: any information you send directly if you contact the operator once a confirmed privacy/support channel is published.',
+            'Communications: any information you send directly when contacting krishnabaviskar40@gmail.com for support or privacy inquiries.',
           ],
         },
         {
@@ -748,7 +749,7 @@ export const privacyDocument: LegalDocument = {
         },
         {
           type: 'p',
-          text: 'Self-service account deletion, automated data export, and automated privacy-request ticketing are NOT currently implemented in OpsPlus. Once the operator confirms and publishes a monitored privacy contact email (Section 28), requests may be submitted through that channel. Specific response timelines are not promised until confirmed against applicable legal requirements.',
+          text: 'Self-service account deletion, automated data export, and automated privacy-request ticketing are NOT currently implemented in OpsPlus. You may submit privacy inquiries or requests to krishnabaviskar40@gmail.com (Section 28). Specific response timelines are not promised until confirmed against applicable legal requirements.',
         },
       ],
     },
@@ -764,7 +765,7 @@ export const privacyDocument: LegalDocument = {
         {
           type: 'ul',
           items: [
-            'Deleting an OpsPlus user account (self-service NOT currently implemented): would require operator handling via the confirmed privacy contact once available, and defining how historical incident references, audit trails, and backups are handled.',
+            'Deleting an OpsPlus user account (self-service NOT currently implemented): requires operator handling via krishnabaviskar40@gmail.com, including deciding how historical incident references, audit trails, and backups are handled.',
             'Leaving or being removed from an organisation: an owner/admin sets membership status to Removed, revoking access while preserving historical incidents and collaboration logs.',
             'Removing project membership: revokes access to that project only.',
             'Archiving an organisation (OWNER action in Organisation settings): marks the organisation and its projects archived, disables monitors, and marks repositories Disconnected. It does NOT permanently delete stored historical records or GitHub content.',
@@ -809,7 +810,7 @@ export const privacyDocument: LegalDocument = {
           type: 'callout',
           tone: 'pending',
           title: 'Owner confirmation required',
-          text: 'The intended minimum user age threshold (for example, 18+ under Indian law for children’s data) has not yet been formally confirmed by the operator. OpsPlus does not currently perform age verification or collect verifiable parental consent. Once confirmed, any suspected unauthorized collection of a minor’s personal information should be reported to the confirmed privacy contact email.',
+          text: 'The intended minimum user age threshold (for example, 18+ under Indian law for children’s data) has not yet been formally confirmed by the operator. OpsPlus does not currently perform age verification or collect verifiable parental consent. Suspected unauthorized collection of a minor’s personal information should be reported to krishnabaviskar40@gmail.com.',
         },
       ],
     },
@@ -871,9 +872,9 @@ export const privacyDocument: LegalDocument = {
       blocks: [
         {
           type: 'callout',
-          tone: 'pending',
-          title: 'Confirmed contact channel required before publication',
-          text: `Privacy inquiries, data access/correction/deletion requests, integration data questions, and security concerns require a monitored contact email confirmed by the operator: ${OPSPLUS_SITE.contactPlaceholder}. No placeholder or fictional email address is published here.`,
+          tone: 'info',
+          title: 'Privacy and support contact',
+          text: `For privacy questions, data access/correction/deletion requests, integration data questions, or security concerns, contact ${OPSPLUS_SITE.legalOperator} at ${OPSPLUS_SITE.contactEmail}.`,
         },
         {
           type: 'p',
@@ -929,7 +930,7 @@ export const termsDocument: LegalDocument = {
     {
       label: 'Jurisdiction & review',
       value:
-        'Operated by an individual developer in India. Operator name, contact email, liability limits, and dispute venue await owner/legal confirmation.',
+        'Operated by Krishna Baviskar (India). Effective date, liability limits, and dispute venue await final owner/legal review.',
     },
   ],
   sections: [
@@ -950,7 +951,7 @@ export const termsDocument: LegalDocument = {
           type: 'callout',
           tone: 'pending',
           title: 'Pre-publication legal review notice',
-          text: 'This document is a review draft grounded in the actual OpsPlus codebase. Operator identity, contact email, minimum age, liability allocations, and dispute-resolution terms remain subject to owner confirmation and qualified legal review before final public enforcement.',
+          text: 'This document is a review draft grounded in the actual OpsPlus codebase. Operator identity (Krishna Baviskar) and contact email (krishnabaviskar40@gmail.com) are confirmed; effective date, minimum age, liability allocations, and dispute-resolution terms remain subject to owner confirmation and qualified legal review before final public enforcement.',
         },
       ],
     },
@@ -961,7 +962,7 @@ export const termsDocument: LegalDocument = {
       blocks: [
         {
           type: 'p',
-          text: `OpsPlus is operated as an ${OPSPLUS_SITE.operatorType.toLowerCase()} project based in ${OPSPLUS_SITE.jurisdiction} (${OPSPLUS_SITE.stage}, ${OPSPLUS_SITE.pricing.toLowerCase()}). Legal operator full name: ${OPSPLUS_SITE.legalOperatorPlaceholder}. Support/legal contact: ${OPSPLUS_SITE.contactPlaceholder}.`,
+          text: `OpsPlus is operated by ${OPSPLUS_SITE.legalOperator} as an ${OPSPLUS_SITE.operatorType.toLowerCase()} project based in ${OPSPLUS_SITE.jurisdiction} (${OPSPLUS_SITE.stage}, ${OPSPLUS_SITE.pricing.toLowerCase()}). Support and legal contact: ${OPSPLUS_SITE.contactEmail}.`,
         },
         {
           type: 'p',
@@ -1033,7 +1034,7 @@ export const termsDocument: LegalDocument = {
       blocks: [
         {
           type: 'p',
-          text: 'You are responsible for safeguarding your password, saved recovery key, security answer, and linked Google or GitHub accounts, avoiding credential sharing, reviewing connected login methods, and promptly notifying the operator (via the confirmed contact channel once published) if you suspect unauthorized access.',
+          text: 'You are responsible for safeguarding your password, saved recovery key, security answer, and linked Google or GitHub accounts, avoiding credential sharing, reviewing connected login methods, and promptly notifying krishnabaviskar40@gmail.com if you suspect unauthorized access.',
         },
         {
           type: 'p',
@@ -1173,7 +1174,7 @@ export const termsDocument: LegalDocument = {
         },
         {
           type: 'p',
-          text: 'Nothing in these Terms is intended to prohibit legitimate, explicitly authorized security testing performed with prior permission of the operator. No bug bounty program is offered. Suspected vulnerabilities should be reported responsibly via the channel noted in SECURITY.md (GitHub private vulnerability reporting where available) or the confirmed contact email once published.',
+          text: 'Nothing in these Terms is intended to prohibit legitimate, explicitly authorized security testing performed with prior permission of the operator. No bug bounty program is offered. Suspected vulnerabilities should be reported responsibly via SECURITY.md (GitHub private vulnerability reporting where available, or krishnabaviskar40@gmail.com).',
         },
       ],
     },
@@ -1239,7 +1240,7 @@ export const termsDocument: LegalDocument = {
       blocks: [
         {
           type: 'p',
-          text: 'The OpsPlus application code, branding, interface design, and original documentation are reserved by the operator unless covered by a separately granted license. The repository does not currently include a root LICENSE file and marks the package private; these Terms apply to the hosted OpsPlus service and do not override any open-source license that may later be published for specific source code.',
+          text: 'The OpsPlus source code in the repository is licensed under the MIT License (Copyright (c) 2026 Krishna Baviskar; see the root LICENSE file). These Terms govern use of the hosted OpsPlus service at https://opspluse.vercel.app and do not restrict rights granted under the MIT License for the repository source code.',
         },
         {
           type: 'p',
@@ -1358,9 +1359,9 @@ export const termsDocument: LegalDocument = {
       blocks: [
         {
           type: 'callout',
-          tone: 'pending',
-          title: 'Confirmed contact channel required before publication',
-          text: `Questions regarding these Terms, support inquiries, or legal notices require a monitored contact email confirmed by the operator: ${OPSPLUS_SITE.contactPlaceholder}. No fictional email or physical office address is published here.`,
+          tone: 'info',
+          title: 'Support and legal contact',
+          text: `For questions regarding these Terms, support inquiries, or legal notices, contact ${OPSPLUS_SITE.legalOperator} at ${OPSPLUS_SITE.contactEmail}. No physical office address is published.`,
         },
       ],
     },
