@@ -20,7 +20,7 @@ export function Table({
   full?: boolean
   queue?: boolean
 }) {
-  const people = usePeople()
+  const people = usePeople(full)
   const navigate = useNavigate()
   const columns = [
     'Incident',

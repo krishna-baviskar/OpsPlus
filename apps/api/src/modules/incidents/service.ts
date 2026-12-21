@@ -481,6 +481,7 @@ export function incidentService(models: IncidentModels, users: Users) {
     verify,
     activity,
     list: repo.list,
+    dashboard: repo.dashboard,
     stats: repo.stats,
     detail: async (id: string, actor: Actor) => {
       const record = await repo.get(id)

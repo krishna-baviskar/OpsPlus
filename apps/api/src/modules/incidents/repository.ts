@@ -142,6 +142,35 @@ export function repository({ incidents, counters }: IncidentModels) {
     }
   }
 
+  async function dashboard() {
+    const [result] = await incidents.aggregate([
+      { $match: scope() },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $limit: 100 },
+      {
+        $facet: {
+          items: [
+            { $limit: 6 },
+            {
+              $project: {
+                incidentNumber: 1,
+                shortDescription: 1,
+                status: 1,
+                priority: 1,
+                source: 1,
+                createdAt: 1,
+              },
+            },
+          ],
+          history: [
+            { $project: { _id: 0, createdAt: 1, resolvedAt: 1, priority: 1 } },
+          ],
+        },
+      },
+    ])
+    return result
+  }
+
   async function stats() {
     const [result] = await incidents.aggregate<{
       total: { count: number }[]
@@ -225,6 +254,7 @@ export function repository({ incidents, counters }: IncidentModels) {
     publicRecord,
     update,
     list,
+    dashboard,
     stats,
     recordAutomation,
   }

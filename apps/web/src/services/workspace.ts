@@ -102,6 +102,15 @@ export class Failure extends Error {
   code = ''
   status = 0
 }
+class TransportError extends Error {}
+export const transient = (error: unknown) =>
+  error instanceof TransportError ||
+  (error instanceof Failure && [408, 502, 503, 504].includes(error.status))
+export const readPolicy = {
+  retry: (failures: number, error: Error) => failures < 2 && transient(error),
+  retryDelay: (attempt: number) => 400 * 2 ** attempt + Math.random() * 200,
+  refetchOnReconnect: true,
+}
 export async function request<T>(
   path: string,
   session?: Pick<Session, 'token' | 'signOut' | 'project' | 'organisation'>,
@@ -109,7 +118,10 @@ export async function request<T>(
   signal?: AbortSignal,
   method = body ? 'POST' : 'GET',
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(10000)
+  const auth = path === '/auth/login' || path === '/auth/session'
+  const timeout = AbortSignal.timeout(
+    auth ? 20000 : method === 'GET' ? 12000 : 15000,
+  )
   try {
     const response = await fetch(
       (import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '') + path,
@@ -130,7 +142,10 @@ export async function request<T>(
       },
     )
     if (response.status === 401) session?.signOut(true)
-    const result = await response.json().catch(() => null)
+    const result = await response.json().catch((error) => {
+      if (timeout.aborted || signal?.aborted) throw error
+      return null
+    })
     if (
       !response.ok ||
       !result?.success ||
@@ -161,9 +176,14 @@ export async function request<T>(
     return result.data
   } catch (error) {
     if (error instanceof Failure) throw error
-    throw Error(
+    if (signal?.aborted) throw error
+    throw new TransportError(
       timeout.aborted
-        ? 'Request timed out. Check the record before retrying.'
+        ? auth
+          ? 'Sign-in is taking too long. Please try again.'
+          : method === 'GET'
+            ? 'Could not refresh in time.'
+            : 'Request timed out. Check the record before retrying.'
         : 'Could not reach OpsPlus. Check your connection.',
       { cause: error },
     )
@@ -193,9 +213,24 @@ export function useData<T>(
     ],
     queryFn: ({ signal }) => request<T>(path, session, undefined, signal),
     enabled,
-    refetchInterval,
-    staleTime: 15000,
-    retry: false,
+    refetchInterval:
+      refetchInterval === false
+        ? false
+        : (query) =>
+            query.state.error
+              ? transient(query.state.error)
+                ? Math.max(60000, refetchInterval)
+                : false
+              : refetchInterval,
+    staleTime:
+      path === '/auth/assignees'
+        ? 60000
+        : ['/projects', '/incidents/dashboard', '/incidents/stats'].includes(
+              path,
+            ) || path.endsWith('/github/activity')
+          ? 30000
+          : 15000,
+    ...readPolicy,
     refetchOnWindowFocus: false,
   })
   if (
@@ -205,9 +240,12 @@ export function useData<T>(
     return { ...query, data: undefined }
   return query
 }
-export function usePeople() {
+export function usePeople(enabled = true) {
   const { user } = useSession()
-  const query = useData<{ id: string; name: string }[]>('/auth/assignees')
+  const query = useData<{ id: string; name: string }[]>(
+    '/auth/assignees',
+    enabled,
+  )
   return {
     ...query,
     name: (id?: string) =>

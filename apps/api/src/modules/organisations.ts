@@ -82,9 +82,10 @@ const orgInfo = (o: Organisation) => ({
   description: o.description,
   version: o.version,
 })
-export async function directory(users: Users, a: Actor) {
+export async function directory(users: Users, a: Actor, verified?: boolean) {
   const table = organisations(users.db)
-  const [list, verified] = await Promise.all([
+  // Login and restore already loaded the active user. Other callers verify here.
+  const [list, invited] = await Promise.all([
     table
       .find({
         slug: { $ne: 'legacy' },
@@ -92,28 +93,28 @@ export async function directory(users: Users, a: Actor) {
         members: { $elemMatch: { id: a.id, status: 'Active' } },
       })
       .toArray(),
-    users.exists({
-      _id: a.id,
-      verifiedAt: { $type: 'date' },
-    }),
+    (async () => {
+      const eligible =
+        verified ??
+        (await users.exists({ _id: a.id, verifiedAt: { $type: 'date' } }))
+      return eligible
+        ? table
+            .find({ archived: false, 'invitations.email': a.email })
+            .toArray()
+        : []
+    })(),
   ])
   const available = list.map((o) => summary(o, active(o, a.id)!))
-  const invitations = !verified
-    ? []
-    : (
-        await table
-          .find({ archived: false, 'invitations.email': a.email })
-          .toArray()
-      ).flatMap((o) =>
-        o.invitations
-          .filter((i) => i.email === a.email && pending(i))
-          .map((i) => ({
-            ...publicInvite(i),
-            organisation: o.name,
-            slug: o.slug,
-            version: o.version,
-          })),
-      )
+  const invitations = invited.flatMap((o) =>
+    o.invitations
+      .filter((i) => i.email === a.email && pending(i))
+      .map((i) => ({
+        ...publicInvite(i),
+        organisation: o.name,
+        slug: o.slug,
+        version: o.version,
+      })),
+  )
   return { legacy: !a.selfService, available, invitations }
 }
 

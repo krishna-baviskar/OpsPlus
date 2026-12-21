@@ -208,11 +208,16 @@ app.get('/api/health', helmet(), (req, res, next) => {
   )
 })
 app.use(async (req, res, next) => {
+  const started = performance.now()
   ready ??= initialize().catch((error) => {
     ready = undefined
     throw error
   })
   const handler = await ready.catch(() => undefined)
+  res.set(
+    'Server-Timing',
+    'initialization;dur=' + Math.round(performance.now() - started),
+  )
   if (!handler) {
     res
       .set('Cache-Control', 'no-store')

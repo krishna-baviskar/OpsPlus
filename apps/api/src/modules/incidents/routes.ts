@@ -21,6 +21,9 @@ export function incidentRoutes(
   })
   const actor = (locals: Record<string, unknown>) => locals.actor as Actor
 
+  router.get('/dashboard', async (_request, response) =>
+    send(response, await service.dashboard()),
+  )
   router.get('/stats', async (_request, response) =>
     send(response, await service.stats()),
   )

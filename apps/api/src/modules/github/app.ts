@@ -195,6 +195,9 @@ export async function initGithub(c: Connection) {
     c
       .db!.collection('githubIssues')
       .createIndex({ projectId: 1, updated_at: -1 }),
+    c
+      .db!.collection('githubIssues')
+      .createIndex({ projectId: 1, synced: -1, id: -1 }),
     c.db!.collection('syncHistory').createIndex({ projectId: 1, at: -1 }),
   ])
 }

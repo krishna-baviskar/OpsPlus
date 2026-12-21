@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, it, expect, vi } from 'vitest'
 import { App } from '../App'
 import { allowedActions as actions } from '../../../api/src/modules/incidents/service'
-import { request, type User } from '../services/workspace'
+import { request, readPolicy, Failure, type User } from '../services/workspace'
 const user: User = {
   name: 'Sam',
   id: 'one',
@@ -128,8 +128,8 @@ it('keeps a protected URL through an outage and retries session restoration', as
   )
   mount('/incidents/new')
   expect(screen.queryByLabelText('Password')).toBeNull()
-  fireEvent.click(await screen.findByText('Retry'))
-  await screen.findByText('Access denied')
+  await screen.findByText('Access denied', {}, { timeout: 4000 })
+  expect(screen.queryByText('Retry')).toBeNull()
   expect(attempts).toBe(2)
 })
 
@@ -195,7 +195,7 @@ it('keeps workspace appearance and theme controls when navigating away from the 
               ? user
               : url.endsWith('/stats')
                 ? { total: 0, byStatus: {}, byPriority: {}, bySource: {} }
-                : url.includes('/incidents?')
+                : url.endsWith('/incidents/dashboard')
                   ? {
                       items: [],
                       pagination: { page: 1, total: 0, totalPages: 0 },
@@ -222,4 +222,36 @@ it('keeps workspace appearance and theme controls when navigating away from the 
     'night',
   )
   expect(localStorage.setItem).toHaveBeenCalledWith('opsplus-theme', 'light')
+})
+
+it('limits read retries to two temporary failures and never replays login', async () => {
+  const error = new Failure()
+  for (const status of [401, 403, 404, 422, 429]) {
+    error.status = status
+    expect(readPolicy.retry(0, error)).toBe(false)
+  }
+  error.status = 503
+  expect([0, 1, 2].map((n) => readPolicy.retry(n, error))).toEqual([
+    true,
+    true,
+    false,
+  ])
+  const fetcher = vi.fn().mockRejectedValue(new TypeError('offline'))
+  vi.stubGlobal('fetch', fetcher)
+  await expect(request('/auth/login', undefined, {})).rejects.toThrow()
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  const client = new QueryClient()
+  fetcher
+    .mockRejectedValueOnce(new TypeError('offline'))
+    .mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValueOnce(Response.json({ success: true, data: { ok: true } }))
+  const data = await client.fetchQuery({
+    queryKey: ['read'],
+    queryFn: () => request('/projects'),
+    ...readPolicy,
+    retryDelay: 0,
+  })
+  expect(data).toEqual({ ok: true })
+  expect(fetcher).toHaveBeenCalledTimes(4)
+  client.clear()
 })

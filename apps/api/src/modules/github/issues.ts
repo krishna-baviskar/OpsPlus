@@ -161,6 +161,27 @@ export async function ingest(
 }
 export function issueRoutes(c: Connection, service: IncidentService) {
   const router = Router({ mergeParams: true })
+  router.get('/github/activity', async (_req, res) => {
+    const items = await issues(c)
+      .find(
+        { projectId: String(res.locals.project.slug) },
+        {
+          projection: {
+            _id: 0,
+            id: 1,
+            name: 1,
+            number: 1,
+            title: 1,
+            state: 1,
+            synced: 1,
+          },
+        },
+      )
+      .sort({ synced: -1, id: -1 })
+      .limit(6)
+      .toArray()
+    send(res, { items })
+  })
   router.get('/github/issues', async (req, res) => {
     const q = parse(
       z.strictObject({

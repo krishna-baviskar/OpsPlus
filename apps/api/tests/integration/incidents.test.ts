@@ -988,6 +988,20 @@ it('isolates project incidents, monitoring and notifications and safely migrates
     .set({ ...engineer, 'X-Project': 'evenity' })
     .expect(404)
   expect((await api.get(incidents + '/stats').set(u)).body.data.total).toBe(1)
+  const summary = (
+    await api
+      .get(incidents + '/dashboard')
+      .set(u)
+      .expect(200)
+  ).body.data
+  expect(summary.items.map((row: { _id: string }) => row._id)).toEqual([id])
+  expect(summary.history).toHaveLength(1)
+  expect(summary.history[0]).not.toHaveProperty('shortDescription')
+  expect(summary.items[0]).not.toHaveProperty('description')
+  await api
+    .get(incidents + '/dashboard')
+    .set({ ...engineer, 'X-Project': 'evenity' })
+    .expect(404)
   const db = connection.db!
   const monitor = await db
     .collection('monitors')
@@ -1195,6 +1209,14 @@ it('imports paginated issues, excludes pull requests and recovers an expired lea
       count: 2,
     })
     const admin = { Authorization: bearer('admin') }
+    const activityPath = '/api/projects/evenity/github/activity'
+    const feed = (await api.get(activityPath).set(admin).expect(200)).body.data
+    expect(feed.items).toHaveLength(2)
+    expect(feed.items[0]).not.toHaveProperty('body')
+    await api
+      .get(activityPath)
+      .set({ Authorization: bearer('engineer') })
+      .expect(404)
     const path = '/api/projects/evenity/github/issues'
     expect((await api.get(path).set(admin).expect(200)).body.data.total).toBe(2)
     expect(

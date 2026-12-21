@@ -33,18 +33,25 @@ export async function phase2Routes(
         users,
         config.JWT_SECRET,
         config.NODE_ENV === 'production',
-        (actor) => directory(users, actor),
+        (actor, verified) => directory(users, actor, verified),
       )
     : undefined
   const jobs = engine(database, models, users)
-  onStage?.('monitoring-and-model-indexes')
-  await jobs.init()
-  onStage?.('project-indexes-and-default')
-  await initProjects(database)
-  onStage?.('tenancy-indexes')
-  await initTenancy(database)
-  onStage?.('github-indexes')
-  await initGithub(database)
+  // Independent collections can initialise together. Keep the failure stage
+  // and settle all work before the serverless handler disposes a failed pool.
+  const setup = [
+    ['monitoring-and-model-indexes', jobs.init()],
+    ['project-indexes-and-default', initProjects(database)],
+    ['tenancy-indexes', initTenancy(database)],
+    ['github-indexes', initGithub(database)],
+  ] as const
+  const results = await Promise.allSettled(setup.map(([, task]) => task))
+  for (const [index, result] of results.entries()) {
+    if (result.status === 'rejected') {
+      onStage?.(setup[index]![0])
+      throw result.reason
+    }
+  }
   onStage?.('application-services')
   const workspace =
     authentication &&
@@ -56,7 +63,6 @@ export async function phase2Routes(
     )
   if (workspace && authentication) {
     const mail = mailer(config, capture)
-    await users.init()
     authentication.router.use(
       accountRoutes(users, authentication.authenticate, mail, config),
     )

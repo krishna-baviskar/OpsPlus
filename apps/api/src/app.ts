@@ -36,6 +36,7 @@ export function createApp({ config, logger, isReady, modules }: Dependencies) {
               ? request.route.path
               : 'unmatched',
           statusCode: response.statusCode,
+          timings: response.locals.timings,
           durationMs: Math.round(performance.now() - started),
         },
         'HTTP request',

@@ -1,5 +1,5 @@
 import type { Directory } from '../pages/OrganisationGate'
-import { request, type User } from './workspace'
+import { request, readPolicy, type User } from './workspace'
 
 export type BrowserSession = {
   directory?: Directory
@@ -49,13 +49,34 @@ export function forgetSession() {
     )
 }
 
+// Only the read-only restore operation can be repeated. Login and logout
+// are deliberately kept outside this loop. Bound the wait on a slow network.
+async function readSession(sessionId: string) {
+  const started = performance.now()
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request<LoginResponse>('/auth/session', undefined, {
+        sessionId,
+      })
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !readPolicy.retry(attempt, error) ||
+        performance.now() - started > 8000
+      )
+        throw error
+      await new Promise((resolve) =>
+        setTimeout(resolve, readPolicy.retryDelay(attempt)),
+      )
+    }
+  }
+}
+
 // StrictMode can repeat the initial effect. Share only the in-flight request.
 let pending: { id: string; result: Promise<BrowserSession> } | undefined
 export function restoreSession(id: string) {
   if (pending?.id === id) return pending.result
-  const result = request<LoginResponse>('/auth/session', undefined, {
-    sessionId: id,
-  })
+  const result = readSession(id)
     .then(({ accessToken, user, expiresIn, sessionId, directory }) => {
       if (
         !accessToken ||

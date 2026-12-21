@@ -50,11 +50,11 @@ type Org = {
 }
 const when = (v: string) => new Date(v).toLocaleString()
 const roles = ['ADMIN', 'ENGINEER', 'REVIEWER', 'VIEWER']
-function useOrg() {
+function useOrg(enabled = true) {
   const s = useSession()
   return useData<Org>(
     '/organisations/' + s.organisation,
-    !!s.organisation,
+    enabled && !!s.organisation,
     15000,
   )
 }
@@ -84,8 +84,9 @@ function Timeline({ org, project }: { org: Org; project?: string }) {
 }
 export function OrganisationSummary() {
   const s = useSession(),
-    q = useOrg(),
-    list = useData<Project[]>('/projects', !!s.organisation)
+    visible = !!s.organisation && s.project === 'all',
+    q = useOrg(visible),
+    list = useData<Project[]>('/projects', visible)
   if (!s.organisation || s.project !== 'all') return null
   if (!q.data || !list.data)
     return q.error || list.error ? (

@@ -58,7 +58,7 @@ export function auth(
   users: Users,
   secret: string,
   production = false,
-  loadDirectory?: (actor: Actor) => Promise<unknown>,
+  loadDirectory?: (actor: Actor, verified: boolean) => Promise<unknown>,
 ) {
   const cookie = {
     path: '/api/auth/session',
@@ -123,7 +123,11 @@ export function auth(
       tokenVersion: identity.version,
     })
     if (!user) throw unauthorized()
-    return { user: publicUser(user), expires }
+    return {
+      user: publicUser(user),
+      verified: user.verifiedAt instanceof Date,
+      expires,
+    }
   }
 
   const router = Router()
@@ -145,8 +149,14 @@ export function auth(
       .find((part) => part.startsWith(name + '='))
       ?.slice(name.length + 1)
     if (!token || token.length > 2048) throw unauthorized()
-    const { user, expires } = await verify(token, sessionId)
-    const directory = await loadDirectory?.(user)
+    const started = performance.now()
+    const { user, expires, verified } = await verify(token, sessionId)
+    const checked = performance.now()
+    const directory = await loadDirectory?.(user, verified)
+    res.locals.timings = {
+      sessionMs: Math.round(checked - started),
+      directoryMs: Math.round(performance.now() - checked),
+    }
     const expiresIn = expires - Math.floor(Date.now() / 1000)
     if (expiresIn <= 0) throw unauthorized()
     send(res, { user, accessToken: token, expiresIn, sessionId, directory })
@@ -224,14 +234,26 @@ export function auth(
   router.post('/login', async (request, response) => {
     claimLoginAttempt(request.ip ?? 'unknown')
     const input = parse(login, request.body)
+    const started = performance.now()
     const user = await users
       .findOne({ email: input.email })
       .select('+passwordHash')
+    const loaded = performance.now()
     const match = await verifyPassword(input.password, user?.passwordHash)
+    const checked = performance.now()
+    response.locals.timings = {
+      lookupMs: Math.round(loaded - started),
+      passwordMs: Math.round(checked - loaded),
+    }
     if (!user?.isActive || !match) throw unauthorized()
     const persist = request.get('X-OpsPlus-Session') === 'tab'
     const actor = publicUser(user)
-    const directory = persist ? await loadDirectory?.(actor) : undefined
+    const directory = persist
+      ? await loadDirectory?.(actor, user.verifiedAt instanceof Date)
+      : undefined
+    response.locals.timings.directoryMs = Math.round(
+      performance.now() - checked,
+    )
     const sessionId = randomUUID()
     const accessToken = await new SignJWT({ ver: user.tokenVersion })
       .setJti(sessionId)

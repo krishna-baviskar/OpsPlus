@@ -164,7 +164,7 @@ export function ProjectSummary() {
   )
   const unread = useData<{ count: number }>(
     '/notifications/unread-count',
-    !!project && project !== 'all',
+    !!project && project !== 'all' && q.isFetched,
     30000,
   )
   const p =
@@ -1340,17 +1340,14 @@ function IssueList({
     [page, set] = useState(1),
     [selected, choose] = useState<Issue>(),
     [error, fail] = useState('')
+  const [expanded, expand] = useState(true)
   const path = '/projects/' + p.slug + '/github/issues'
   const q = useData<{ items: Issue[]; total: number }>(
-    path +
-      '?' +
-      new URLSearchParams({
-        ...filters,
-        page: String(page),
-        ...(activity ? { activity: 'true' } : {}),
-      }),
-    true,
-    p.repos.some(syncing) ? 4000 : 15000,
+    activity
+      ? '/projects/' + p.slug + '/github/activity'
+      : path + '?' + new URLSearchParams({ ...filters, page: String(page) }),
+    !activity || expanded,
+    p.repos.some(syncing) ? 5000 : activity ? 60000 : 30000,
   )
   function update(key: string, v: string) {
     const next = { ...filters }
@@ -1379,9 +1376,20 @@ function IssueList({
   }
   if (activity)
     return (
-      <details className="panel projects" open>
+      <details
+        className="panel projects"
+        open={expanded}
+        onToggle={(event) => expand(event.currentTarget.open)}
+      >
         <summary>GitHub activity</summary>
-        {q.error && <Alert error={q.error} retry={q.refetch} />}
+        {q.error && q.data ? (
+          <small role="status">
+            Showing previous activity.{' '}
+            <button onClick={() => void q.refetch()}>Retry</button>
+          </small>
+        ) : (
+          q.error && <Alert error={q.error} retry={q.refetch} />
+        )}
         {q.isPending && <Loading shape="timeline" label="GitHub activity" />}
         {q.data?.items.slice(0, 6).map((i) => (
           <article key={i.id + i.synced}>
@@ -1393,7 +1401,7 @@ function IssueList({
             </small>
           </article>
         ))}
-        {q.data?.total === 0 && <p>No issue activity yet.</p>}
+        {q.data?.items.length === 0 && <p>No issue activity yet.</p>}
       </details>
     )
   return (

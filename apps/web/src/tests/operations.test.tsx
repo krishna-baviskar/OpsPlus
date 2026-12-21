@@ -166,9 +166,9 @@ it('keeps the recent list available on statistics failure', async () => {
       ? Response.json({}, { status: 503 })
       : data({ items: [item] }),
   )
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Database unavailable',
-  )
+  expect(
+    await screen.findByRole('alert', {}, { timeout: 4000 }),
+  ).toHaveTextContent('Database unavailable')
   expect(await screen.findByText('OPS-000042')).toBeVisible()
 })
 it('sends pagination, search and sort to the incident API', async () => {
@@ -224,9 +224,9 @@ it('validates creation, previews priority and preserves a rejected draft', async
   }
   expect(screen.getByText('P1')).toBeVisible()
   fireEvent.click(screen.getByText('Create incident', { selector: 'button' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Database unavailable',
-  )
+  expect(
+    await screen.findByRole('alert', {}, { timeout: 4000 }),
+  ).toHaveTextContent('Database unavailable')
   expect(screen.getByDisplayValue('Checkout')).toBeVisible()
   const sent = calls.mock.calls.find(([, init]) => init.method === 'POST')
   expect(JSON.parse(String(sent?.[1].body))).not.toHaveProperty('priority')
@@ -257,9 +257,9 @@ it('retries incident details after a database outage and restores the available 
       allowedActions: { 'Review resolution': 'verification' },
     })
   })
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Database unavailable',
-  )
+  expect(
+    await screen.findByRole('alert', {}, { timeout: 4000 }),
+  ).toHaveTextContent('Database unavailable')
   expect(screen.queryByRole('button', { name: 'Review resolution' })).toBeNull()
   available = true
   fireEvent.click(screen.getByRole('button', { name: /retry/i }))
@@ -296,7 +296,7 @@ it('keeps a conflicting note through a failed refresh and retries only after exp
     target: { value: 'Keep this note' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-  await screen.findByText(/Database unavailable/)
+  await screen.findByText(/Database unavailable/, {}, { timeout: 4000 })
   expect(screen.getByDisplayValue('Keep this note')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   expect(

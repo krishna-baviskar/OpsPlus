@@ -30,7 +30,6 @@ import {
   pretty,
   review,
   type Incident,
-  type Page,
   type Stats,
 } from '../services/workspace'
 import { Alert, Loading } from '../components/ui/Kit'
@@ -102,7 +101,8 @@ function Distribution({
   )
 }
 
-function ActivityChart({ items }: { items: Incident[] }) {
+type HistoryPoint = Pick<Incident, 'createdAt' | 'priority' | 'resolvedAt'>
+function ActivityChart({ items }: { items: HistoryPoint[] }) {
   const [days, setDays] = useState(10)
   const [hidden, toggle] = useState<string[]>([])
   const series = [
@@ -229,7 +229,7 @@ function Overview({
   failed,
 }: {
   data: Stats
-  items?: Incident[]
+  items?: HistoryPoint[]
   failed: boolean
 }) {
   const navigate = useNavigate()
@@ -348,16 +348,25 @@ function Overview({
 export default function Dashboard() {
   const { user } = useSession()
   const stats = useData<Stats>('/incidents/stats'),
-    recent = useData<Page>('/incidents?pageSize=100')
+    recent = useData<{ items: Incident[]; history: HistoryPoint[] }>(
+      '/incidents/dashboard',
+    )
   const data = stats.data
   return (
     <>
-      {stats.error && <Alert error={stats.error} retry={stats.refetch} />}
+      {stats.error && stats.data ? (
+        <small role="status">
+          Showing last saved statistics.{' '}
+          <button onClick={() => void stats.refetch()}>Retry</button>
+        </small>
+      ) : (
+        stats.error && <Alert error={stats.error} retry={stats.refetch} />
+      )}
       {stats.error && !data ? null : data ? (
         <>
           <Overview
             data={data}
-            items={recent.data?.items}
+            items={recent.data?.history}
             failed={!!recent.error}
           />
           <div className="charts">
@@ -410,7 +419,14 @@ export default function Dashboard() {
           <h2>Recent incidents</h2>
           <Link to="/incidents">View all incidents</Link>
         </div>
-        {recent.error && <Alert error={recent.error} retry={recent.refetch} />}
+        {recent.error && recent.data ? (
+          <small role="status">
+            Showing last saved incidents.{' '}
+            <button onClick={() => void recent.refetch()}>Retry</button>
+          </small>
+        ) : (
+          recent.error && <Alert error={recent.error} retry={recent.refetch} />
+        )}
         {recent.error && !recent.data ? null : recent.data ? (
           <Table items={recent.data.items.slice(0, 6)} />
         ) : (

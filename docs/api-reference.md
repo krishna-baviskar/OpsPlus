@@ -15,6 +15,8 @@ The local base URL is `http://127.0.0.1:4000/api`. Use `Content-Type: applicatio
 | GET /auth/me                     | Return current user and role, 200                                                     |
 | POST /incidents                  | Create a manual incident, 201                                                         |
 | GET /incidents                   | Return filtered page, 200                                                             |
+| GET /incidents/dashboard | Up to six recent table rows and chart points for the latest 100 authorised incidents |
+| GET /projects/:slug/github/activity | Up to six latest synced issue summaries for the authorised project |
 | GET /incidents/stats             | Return total and counts by status, source and priority, 200                           |
 | GET /incidents/:id               | Return incident details, 200                                                          |
 | GET /incidents/:id/activity      | Return chronological audit history to ADMIN, ENGINEER and REVIEWER, 200               |
@@ -136,3 +138,7 @@ All paths below follow /api. Use JSON and the existing authenticated session for
 | POST /invitations/accept or /decline | Matching account and private invitation token. Previously verified addresses can also use the current inbox id, slug and version. |
 
 Send X-Organisation with the selected organisation slug for scoped operations. Use the project identifier returned by the server. Refresh the organisation after a version conflict before resubmitting. Never log link fragments or include tokens in query strings.
+
+## Diagnosing slow requests
+
+Match the browser's X-Request-Id to the API request log. The Vercel handler reports the time spent waiting for shared initialization in the Server-Timing header. HTTP durationMs starts after that wait. Successful tab sign-ins include timings.lookupMs, timings.passwordMs and timings.directoryMs in the log. Session restoration includes timings.sessionMs and timings.directoryMs. All values are milliseconds. Compare repeated cold and warm requests before changing compute or database regions.

@@ -150,7 +150,8 @@ export function projectRoutes(
           const role = roleIn(m, local(p.slug))
           return m.status === 'Active' && role ? [{ id: m.id, role }] : []
         })
-    const people = await users
+    if (!rows.length) return send(res, [])
+    const peopleQuery = users
       .find({
         _id: {
           $in: [
@@ -164,18 +165,23 @@ export function projectRoutes(
         },
       })
       .select('name')
-    const names = new Map(people.map((u) => [String(u._id), u.name]))
-    const output = []
-    for (const p of rows) {
-      const f = filterFor(p.slug)
-      const active = { ...f, status: { $nin: ['CLOSED', 'CANCELED'] as const } }
-      const [repos, issues, monitors, items] = await Promise.all([
+    // Batch only the already-authorised project keys. Legacy records lack a projectId.
+    const ids = rows.map((p) => p.slug)
+    const f = {
+      projectId: { $in: ids.includes('default') ? [...ids, null] : ids },
+    }
+
+    const active = { ...f, status: { $nin: ['CLOSED', 'CANCELED'] as const } }
+    const [people, allRepos, counts, allMonitors, allItems] = await Promise.all(
+      [
+        peopleQuery,
         db
           .collection('repositories')
           .find(
-            { projectId: p.slug },
+            { projectId: { $in: ids } },
             {
               projection: {
+                projectId: 1,
                 id: 1,
                 name: 1,
                 status: 1,
@@ -209,18 +215,57 @@ export function projectRoutes(
             },
           )
           .toArray(),
-        db.collection('githubIssues').countDocuments({ projectId: p.slug }),
+        db
+          .collection('githubIssues')
+          .aggregate<{ _id: string; count: number }>([
+            { $match: { projectId: { $in: ids } } },
+            { $group: { _id: '$projectId', count: { $sum: 1 } } },
+          ])
+          .toArray(),
         db
           .collection('monitors')
-          .find(f, { projection: { health: 1 } })
+          .find(f, { projection: { projectId: 1, health: 1 } })
           .toArray(),
         models.incidents
           .find(active)
           .select(
-            'priority createdAt status firstResponseAt resolvedAt activity.action activity.timestamp',
+            'projectId priority createdAt status firstResponseAt resolvedAt activity.action activity.timestamp',
           )
           .lean(),
-      ])
+      ],
+    )
+    const names = new Map(people.map((u) => [String(u._id), u.name]))
+    const byProject = <T>(values: T[], key: (v: T) => string) => {
+      const groups = new Map<string, T[]>()
+      for (const value of values) {
+        const id = key(value)
+        const group = groups.get(id)
+        if (group) group.push(value)
+        else groups.set(id, [value])
+      }
+      return groups
+    }
+    const repositories = byProject(allRepos, (r) => r.projectId)
+    const issueCounts = new Map(counts.map((c) => [c._id, c.count]))
+    const services = byProject(allMonitors, (m) => m.projectId ?? 'default')
+    const incidents = byProject(allItems, (i) => i.projectId ?? 'default')
+    const output = []
+    for (const p of rows) {
+      const repos = (repositories.get(p.slug) ?? []).map(
+        ({ id, name, status, resumeDue, last, count, error, _id }) => ({
+          _id,
+          id,
+          name,
+          status,
+          resumeDue,
+          last,
+          count,
+          error,
+        }),
+      )
+      const issues = issueCounts.get(p.slug) ?? 0
+      const monitors = services.get(p.slug) ?? []
+      const items = incidents.get(p.slug) ?? []
       output.push({
         ...p,
         slug: local(p.slug),

@@ -113,6 +113,7 @@ export function incidentModels(connection: Connection) {
       },
     },
   )
+  schema.index({ projectId: 1, createdAt: -1, _id: -1 })
   schema.index({ projectId: 1, status: 1, createdAt: -1 })
   schema.index({ signalId: 1 }, { unique: true, sparse: true })
   schema.index({ createdAt: -1, _id: -1 })

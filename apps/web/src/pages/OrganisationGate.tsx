@@ -9,6 +9,8 @@ import { useLocation, useNavigate, Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Context,
+  readPolicy,
+  transient,
   request,
   useSession,
   useData,
@@ -47,11 +49,11 @@ export default function OrganisationGate({
     staleTime: 1000,
     queryFn: ({ signal }) =>
       request<Directory>('/organisations', session, undefined, signal),
-    retry: false,
+    ...readPolicy,
     refetchInterval: 10000,
     refetchOnWindowFocus: 'always',
   })
-  if (q.error)
+  if (q.error && (!q.data || !transient(q.error)))
     return (
       <AuthFrame>
         <form>
