@@ -12,6 +12,11 @@ import {
 } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { Brand, Alert } from '../components/ui/Kit'
+import {
+  rememberSession,
+  type BrowserSession,
+  type LoginResponse,
+} from '../services/browserSession'
 import { request, type User } from '../services/workspace'
 function Terrain() {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -89,7 +94,7 @@ export default function Login({
   signedIn,
 }: {
   expired: boolean
-  signedIn: (auth: { user: User; token: string; expires: number }) => void
+  signedIn: (auth: BrowserSession) => void
 }) {
   const invitedEmail = useLocation().state?.invitedEmail
   const [visible, toggle] = useState(false),
@@ -105,19 +110,38 @@ export default function Login({
           fail(undefined)
           try {
             const body = Object.fromEntries(new FormData(e.currentTarget))
-            const { accessToken: token, expiresIn } = await request<{
-              accessToken: string
-              expiresIn: number
-            }>('/auth/login', undefined, body)
+            if (
+              invitedEmail &&
+              String(body.email).trim().toLowerCase() !==
+                invitedEmail.toLowerCase()
+            )
+              throw Error('Sign in with the email address on your invitation.')
+            void import('./Dashboard').catch(() => {})
+            const {
+              accessToken: token,
+              expiresIn,
+              directory,
+              user: identity,
+              sessionId,
+            } = await request<LoginResponse>('/auth/login', undefined, body)
             if (!token || !Number.isFinite(expiresIn))
               throw Error('Unexpected login response.')
-            const user = await request<User>('/auth/me', {
-              token,
-              signOut: () => {},
-            })
+            const user =
+              identity ??
+              (await request<User>('/auth/me', {
+                token,
+                signOut: () => {},
+              }))
             if (invitedEmail && user.email !== invitedEmail)
               throw Error('Sign in with the email address on your invitation.')
-            signedIn({ user, token, expires: Date.now() + expiresIn * 1000 })
+            rememberSession(sessionId)
+            signedIn({
+              directory,
+              user,
+              token,
+              expires: Date.now() + expiresIn * 1000,
+              sessionId,
+            })
           } catch (err) {
             fail(err as Error)
           } finally {

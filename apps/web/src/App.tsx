@@ -26,7 +26,13 @@ import {
 } from './pages/Team'
 import OrganisationGate from './pages/OrganisationGate'
 import Identity from './pages/Identity'
-import { write, review, type User } from './services/workspace'
+import {
+  forgetSession,
+  restoreSession,
+  savedSession,
+  type BrowserSession,
+} from './services/browserSession'
+import { write, review, Failure } from './services/workspace'
 import { StartupReady, RouteLoadingOverlay } from './components/ui/Loading'
 import { Foundation } from './pages/Foundation'
 import Login from './pages/Login'
@@ -74,17 +80,26 @@ function PublicStatus() {
   )
 }
 export function App() {
-  const [auth, set] = useState<{
-    user: User
-    token: string
-    expires: number
-  } | null>(null)
+  const [auth, set] = useState<BrowserSession | null>(null)
+  const [restore, attempt] = useState(savedSession)
+  const [failed, fail] = useState(false)
+  const [retry, retryRestore] = useState(0)
   const [expired, expire] = useState(false)
   const [toast, notify] = useState('')
   const cache = useQueryClient()
+  const startSession = useCallback(
+    ({ directory, ...session }: BrowserSession) => {
+      if (directory)
+        cache.setQueryData(['directory', session.user.id], directory)
+      set(session)
+    },
+    [cache],
+  )
   const [signedOut, markOut] = useState(false)
   const signOut = useCallback(
     (timeout = false) => {
+      forgetSession()
+      attempt('')
       cache.clear()
       set(null)
       expire(timeout)
@@ -93,6 +108,26 @@ export function App() {
     },
     [cache],
   )
+  useEffect(() => {
+    if (!restore) return
+    let active = true
+    void restoreSession(restore)
+      .then((session) => {
+        if (active) {
+          startSession(session)
+          attempt('')
+        }
+      })
+      .catch((error) => {
+        if (!active) return
+        if (error instanceof Failure && [400, 401, 403].includes(error.status))
+          signOut(true)
+        else fail(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [restore, retry, signOut, startSession])
   useEffect(() => {
     if (auth) {
       const timer = setTimeout(
@@ -139,8 +174,27 @@ export function App() {
     !location.state.from.includes('\\')
       ? location.state.from
       : undefined
+  if (restore) {
+    if (!failed) return <RouteLoadingOverlay />
+    return (
+      <main className="panel">
+        <StartupReady />
+        <h1>Unable to restore your session</h1>
+        <p role="alert">Check your connection and try again.</p>
+        <button
+          onClick={() => {
+            fail(false)
+            retryRestore((n) => n + 1)
+          }}
+        >
+          Retry
+        </button>
+        <button onClick={() => signOut()}>Sign out</button>
+      </main>
+    )
+  }
   const home = auth ? '/dashboard' : '/login'
-  const login = <Login expired={expired} signedIn={set} />
+  const login = <Login expired={expired} signedIn={startSession} />
   return (
     <Boundary>
       <Suspense fallback={<RouteLoadingOverlay />}>
@@ -176,7 +230,20 @@ export function App() {
                 element={
                   <Identity
                     key={path + location.hash}
-                    session={auth ? { ...auth, signOut, notify } : undefined}
+                    session={
+                      auth
+                        ? {
+                            ...auth,
+                            signOut,
+                            notify,
+                            refreshAccess: async () => {
+                              cache.removeQueries({
+                                queryKey: ['directory', auth.user.id],
+                              })
+                            },
+                          }
+                        : undefined
+                    }
                   />
                 }
               />

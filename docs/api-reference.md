@@ -2,13 +2,16 @@
 
 Phase 3 adds authenticated `GET /api/auth/assignees`. It returns up to 500 active engineers and administrators ordered by display name and ID. Each entry contains only `id` and `name`.
 
+The web client requests reload support with `X-OpsPlus-Session: tab` on login. Browser login and restore also include the authorised organisation directory so the workspace can render immediately. Use a same-origin `/api` deployment. POST the returned `sessionId` as JSON to `/auth/session` with the matching HttpOnly cookie to receive the current user, original token and remaining lifetime. Include `logout: true` to delete that cookie. Other clients can keep using bearer authentication without cookies.
+
 The local base URL is `http://127.0.0.1:4000/api`. Use `Content-Type: application/json` for request bodies. Authentication and incident routes are enabled by `JWT_SECRET`. All incident routes and `/auth/me` require `Authorization: Bearer <accessToken>`. Incidents are addressed by MongoDB `_id`. Search accepts the human-readable incident number.
 
 | Method and path                  | Behavior and success status                                                           |
 | -------------------------------- | ------------------------------------------------------------------------------------- |
 | GET /health                      | Public liveness, 200                                                                  |
 | GET /ready                       | Public MongoDB readiness, 200 or 503                                                  |
-| POST /auth/login                 | Accept email and password, return 15-minute bearer token, 200                         |
+| POST /auth/login                 | Accept email and password, return user and 15-minute bearer token, 200                |
+| POST /auth/session               | Restore the original session or clear its cookie, 200                                |
 | GET /auth/me                     | Return current user and role, 200                                                     |
 | POST /incidents                  | Create a manual incident, 201                                                         |
 | GET /incidents                   | Return filtered page, 200                                                             |

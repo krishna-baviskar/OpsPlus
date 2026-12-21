@@ -178,3 +178,152 @@
 .overview.login:has(.account-flow) {
   background-attachment: scroll;
 }
+
+/* Keep authentication controls and links in one centred flow. */
+.overview.login .scene {
+  min-height: 0;
+}
+.overview.login .auth {
+  min-width: 0;
+  min-height: 0;
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 68px 5% 20px;
+  gap: 12px;
+}
+.login .auth > :is(.auth-links, a) {
+  position: static;
+}
+.login .auth form {
+  min-width: 0;
+}
+.login .auth form:has(.signup-pair) {
+  width: min(100%, 580px);
+}
+.login .signup-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.login .signup-pair > * {
+  min-width: 0;
+}
+.login .auth :is(.account-flow, form) label {
+  margin-top: 10px;
+  gap: 4px;
+}
+.login .auth form > p {
+  margin: 5px 0 10px;
+}
+.login .auth form .primary {
+  margin-top: 14px;
+  min-height: 42px;
+}
+.login .account-flow :is(small, .identity-links) {
+  margin-top: 6px;
+}
+.login .auth .inputIcon input:not([type='radio'], [type='checkbox']) {
+  min-height: 40px;
+  height: 40px;
+  padding: 6px 38px;
+}
+.login .auth .inputIcon > svg {
+  top: 50%;
+  transform: translateY(-50%);
+  left: 11px;
+}
+.login .auth .inputIcon button {
+  top: 50%;
+  transform: translateY(-50%);
+  right: 1px;
+}
+.login .auth form:has(.signup-pair),
+.login .auth .account-flow:has(#question) {
+  padding: 18px 22px;
+}
+@media (max-width: 720px) {
+  .overview.login {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .overview.login .scene {
+    height: 64px;
+    padding: 14px 18px;
+  }
+  .overview.login > .scheme {
+    top: 12px;
+    right: 14px;
+  }
+  .overview.login .auth {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .login .signup-pair {
+    gap: 8px;
+  }
+}
+@media (max-height: 780px), (max-width: 720px) {
+  .login .auth form,
+  .login .auth .account-flow:has(#question) {
+    padding: 14px;
+  }
+  .login .auth form h1 {
+    font-size: 24px;
+  }
+  .login .auth form > p {
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  .login .auth form.account-flow label {
+    margin-top: 6px;
+  }
+  .login .auth .signup-pair .inputIcon > svg {
+    display: none;
+  }
+  .login .auth .signup-pair .inputIcon input {
+    padding-left: 9px;
+  }
+  .login .auth .signup-pair label .inputIcon input {
+    padding-right: 9px;
+  }
+}
+@media (max-width: 350px) {
+  .login .signup-pair {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+@media (max-width: 720px) and (max-height: 760px) {
+  .overview.login {
+    padding: 6px;
+    gap: 0;
+  }
+  .overview.login .auth {
+    padding: 6px 2px;
+    gap: 4px;
+  }
+  .login .auth form:has(.signup-pair) > p {
+    display: none;
+  }
+  .login .auth form.account-flow:has(.signup-pair) {
+    padding: 10px 12px;
+    line-height: 1.3;
+  }
+  .login .auth .account-flow:has(.signup-pair) label {
+    line-height: 1.3;
+    gap: 2px;
+  }
+  .login .auth .account-flow:has(.signup-pair) .primary {
+    margin-top: 8px;
+  }
+}
+@media (min-width: 721px) and (max-height: 760px) {
+  .overview.login > .scheme {
+    right: 50%;
+  }
+  .overview.login .auth {
+    padding-block: 8px;
+    gap: 6px;
+  }
+}

@@ -1,4 +1,4 @@
-import { organisationRoutes } from './organisations.ts'
+import { directory, organisationRoutes } from './organisations.ts'
 import { mailer, type Message } from './auth/mail.ts'
 import { accountRoutes } from './auth/accounts.ts'
 import { tenantAuth, initTenancy } from './tenancy.ts'
@@ -29,7 +29,12 @@ export async function phase2Routes(
   const models = incidentModels(database)
   const service = incidentService(models, users)
   const authentication = config.JWT_SECRET
-    ? auth(users, config.JWT_SECRET)
+    ? auth(
+        users,
+        config.JWT_SECRET,
+        config.NODE_ENV === 'production',
+        (actor) => directory(users, actor),
+      )
     : undefined
   const jobs = engine(database, models, users)
   onStage?.('monitoring-and-model-indexes')

@@ -67,11 +67,84 @@ it('guards creation for viewers after real session orchestration and signs out',
   )
   mount('/incidents/new')
   fireEvent.submit((await screen.findByLabelText('Password')).closest('form')!)
-  expect(await screen.findByText('Access denied')).toBeInTheDocument()
+  // The first protected route also loads the lazy workspace bundle.
+  expect(
+    await screen.findByText('Access denied', {}, { timeout: 4000 }),
+  ).toBeInTheDocument()
   expect(screen.queryByText('Create incident')).toBeNull()
   fireEvent.click(screen.getAllByText('Sign out')[0]!)
   await waitFor(() => expect(screen.getByText('Welcome back')).toBeVisible())
 })
+it('uses the user returned by login without a second identity request', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  const calls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      calls.push(url)
+      return Response.json({
+        success: true,
+        data: url.endsWith('/login')
+          ? {
+              user,
+              accessToken: 'fixture',
+              expiresIn: 900,
+              directory: { legacy: true, available: [], invitations: [] },
+            }
+          : { legacy: true, available: [], invitations: [] },
+      })
+    }),
+  )
+  mount('/incidents/new')
+  fireEvent.submit((await screen.findByLabelText('Password')).closest('form')!)
+  await screen.findByText('Access denied')
+  expect(calls).not.toContain('/api/auth/me')
+  expect(calls).not.toContain('/api/organisations')
+})
+
+it('keeps a protected URL through an outage and retries session restoration', async () => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => (key === 'opsplus-session' ? 'test-id' : null),
+  })
+  let attempts = 0
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.endsWith('/session') && ++attempts === 1)
+        return Response.json({}, { status: 503 })
+      return Response.json({
+        success: true,
+        data: url.endsWith('/session')
+          ? {
+              user,
+              sessionId: 'test-id',
+              accessToken: 'fixture',
+              expiresIn: 100,
+            }
+          : { legacy: true, available: [], invitations: [] },
+      })
+    }),
+  )
+  mount('/incidents/new')
+  expect(screen.queryByLabelText('Password')).toBeNull()
+  fireEvent.click(await screen.findByText('Retry'))
+  await screen.findByText('Access denied')
+  expect(attempts).toBe(2)
+})
+
+it('clears the reload marker when the API rejects an expired session', async () => {
+  const removeItem = vi.fn()
+  vi.stubGlobal('sessionStorage', { getItem: () => 'expired-id', removeItem })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({}, { status: 401 })),
+  )
+  mount('/dashboard')
+  await screen.findByText('Your session expired. Sign in again.')
+  expect(removeItem).toHaveBeenCalledWith('opsplus-session')
+})
+
 it('clears expired sessions and keeps database outages distinct', async () => {
   const session = { token: 'fixture', signOut: vi.fn() }
   vi.stubGlobal(

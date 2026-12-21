@@ -1,6 +1,7 @@
 import { Pending, Signal } from '../components/ui/Kit'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { rememberOrganisation } from '../services/browserSession'
 import {
   Eye,
   EyeOff,
@@ -202,6 +203,9 @@ export default function Identity({ session }: { session?: Session }) {
           slug: string
           projects: { project: string }[]
         }>('/invitations/accept', session, { token })
+        // Login may have supplied the directory before this membership existed.
+        await session.refreshAccess?.()
+        rememberOrganisation(joined.slug)
         navigate(
           '/dashboard#p=' +
             (joined.projects.length === 1
@@ -323,39 +327,41 @@ export default function Identity({ session }: { session?: Session }) {
                         ? 'For older accounts with email recovery enabled.'
                         : 'Enter your email and the recovery key you saved in OpsPlus.'}
                 </p>
-                {signup && (
-                  <label>
-                    Full name
-                    <div className="inputIcon">
-                      <UserRound />
-                      <input
-                        name="name"
-                        required
-                        maxLength={100}
-                        autoComplete="name"
-                      />
-                    </div>
-                  </label>
-                )}
-                {(signup || forgot) && (
-                  <label>
-                    Email address
-                    <div className="inputIcon">
-                      <Mail />
-                      <input
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        maxLength={254}
-                        placeholder="you@company.com"
-                        required
-                        readOnly={!!token || !!question}
-                        key={invite?.email}
-                        defaultValue={invite?.email}
-                      />
-                    </div>
-                  </label>
-                )}
+                <div className={signup ? 'signup-pair' : undefined}>
+                  {signup && (
+                    <label>
+                      Full name
+                      <div className="inputIcon">
+                        <UserRound />
+                        <input
+                          name="name"
+                          required
+                          maxLength={100}
+                          autoComplete="name"
+                        />
+                      </div>
+                    </label>
+                  )}
+                  {(signup || forgot) && (
+                    <label>
+                      Email address
+                      <div className="inputIcon">
+                        <Mail />
+                        <input
+                          name="email"
+                          type="email"
+                          autoComplete="email"
+                          maxLength={254}
+                          placeholder="you@company.com"
+                          required
+                          readOnly={!!token || !!question}
+                          key={invite?.email}
+                          defaultValue={invite?.email}
+                        />
+                      </div>
+                    </label>
+                  )}
+                </div>
                 {forgot && !emailReset && (
                   <div hidden={!!question}>
                     <Secret name="recoveryKey" label="Recovery key" />
@@ -368,18 +374,22 @@ export default function Identity({ session }: { session?: Session }) {
                   </>
                 )}
                 {(signup || reset) && (
-                  <>
-                    <Secret
-                      label={signup ? 'Password' : 'New password'}
-                      name="password"
-                      fresh
-                    />
-                    <Secret
-                      label="Confirm password"
-                      name="confirmPassword"
-                      fresh
-                    />
-                  </>
+                  <div className={signup ? 'signup-pair' : undefined}>
+                    <div>
+                      <Secret
+                        label={signup ? 'Password' : 'New password'}
+                        name="password"
+                        fresh
+                      />
+                    </div>
+                    <div>
+                      <Secret
+                        label="Confirm password"
+                        name="confirmPassword"
+                        fresh
+                      />
+                    </div>
+                  </div>
                 )}
                 {signup && <RecoverySetup />}
                 <button

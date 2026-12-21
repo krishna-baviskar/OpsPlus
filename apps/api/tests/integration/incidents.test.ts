@@ -228,6 +228,7 @@ describe('authentication and manual incidents', () => {
       role: 'ENGINEER',
       isActive: true,
     })
+    expect(body.data.user).toEqual(me.body.data)
     expect(me.body.requestId).toBe(me.headers['x-request-id'])
     await api
       .post('/api/auth/login')
@@ -237,6 +238,49 @@ describe('authentication and manual incidents', () => {
       .post('/api/auth/login')
       .send({ email: 'inactive@example.test', password })
       .expect(401)
+  })
+
+  it('restores only the matching browser session and keeps the original token lifetime', async () => {
+    const path = '/api/auth/session'
+    const login = await api
+      .post('/api/auth/login')
+      .set('X-OpsPlus-Session', 'tab')
+      .send({ email: 'engineer@example.test', password })
+      .expect(200)
+    const { sessionId, accessToken, user } = login.body.data
+    const cookie = login.headers['set-cookie']![0]!
+    expect(cookie).toContain('HttpOnly')
+    expect(cookie).toContain('SameSite=Strict')
+    expect(cookie).toContain('Path=/api/auth/session')
+    const pair = cookie.split(';')[0]!
+    await api.post(path).send({ sessionId }).expect(401)
+    await api.get('/api/auth/me').set('Cookie', pair).expect(401)
+    const restored = await api
+      .post(path)
+      .set('Cookie', pair)
+      .send({ sessionId })
+      .expect(200)
+    expect(login.body.data.directory).toMatchObject({
+      legacy: true,
+      available: [],
+    })
+    expect(restored.body.data.directory).toEqual(login.body.data.directory)
+    expect(restored.body.data.user).toEqual(user)
+    expect(restored.body.data.accessToken === accessToken).toBe(true)
+    expect(restored.body.data.expiresIn).toBeLessThanOrEqual(900)
+    expect(restored.headers['set-cookie']).toBeUndefined()
+    const other = '33eef2fc-a0e2-42af-b01e-aea20473645d'
+    await api
+      .post(path)
+      .set('Cookie', pair.replace(sessionId, other))
+      .send({ sessionId: other })
+      .expect(401)
+    const out = await api
+      .post(path)
+      .set('Cookie', pair)
+      .send({ sessionId, logout: true })
+      .expect(200)
+    expect(out.headers['set-cookie']![0]).toContain('Expires=Thu, 01 Jan 1970')
   })
 
   it('denies missing, expired, invalid, inactive and revoked bearer tokens', async () => {

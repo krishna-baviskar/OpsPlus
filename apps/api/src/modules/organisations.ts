@@ -82,6 +82,41 @@ const orgInfo = (o: Organisation) => ({
   description: o.description,
   version: o.version,
 })
+export async function directory(users: Users, a: Actor) {
+  const table = organisations(users.db)
+  const [list, verified] = await Promise.all([
+    table
+      .find({
+        slug: { $ne: 'legacy' },
+        archived: false,
+        members: { $elemMatch: { id: a.id, status: 'Active' } },
+      })
+      .toArray(),
+    users.exists({
+      _id: a.id,
+      verifiedAt: { $type: 'date' },
+    }),
+  ])
+  const available = list.map((o) => summary(o, active(o, a.id)!))
+  const invitations = !verified
+    ? []
+    : (
+        await table
+          .find({ archived: false, 'invitations.email': a.email })
+          .toArray()
+      ).flatMap((o) =>
+        o.invitations
+          .filter((i) => i.email === a.email && pending(i))
+          .map((i) => ({
+            ...publicInvite(i),
+            organisation: o.name,
+            slug: o.slug,
+            version: o.version,
+          })),
+      )
+  return { legacy: !a.selfService, available, invitations }
+}
+
 export function organisationRoutes(
   users: Users,
   authenticate: ReturnType<typeof auth>['authenticate'],
@@ -128,34 +163,7 @@ export function organisationRoutes(
   }
   router.get('/organisations', async (req, res) => {
     const a = await authenticate(req)
-    const list = await table
-      .find({
-        slug: { $ne: 'legacy' },
-        archived: false,
-        members: { $elemMatch: { id: a.id, status: 'Active' } },
-      })
-      .toArray()
-    const available = list.map((o) => summary(o, active(o, a.id)!))
-    const invitations = !(await users.exists({
-      _id: a.id,
-      verifiedAt: { $type: 'date' },
-    }))
-      ? []
-      : (
-          await table
-            .find({ archived: false, 'invitations.email': a.email })
-            .toArray()
-        ).flatMap((o) =>
-          o.invitations
-            .filter((i) => i.email === a.email && pending(i))
-            .map((i) => ({
-              ...publicInvite(i),
-              organisation: o.name,
-              slug: o.slug,
-              version: o.version,
-            })),
-        )
-    send(res, { legacy: !a.selfService, available, invitations })
+    send(res, await directory(users, a))
   })
   router.post('/organisations', throttle(10), async (req, res) => {
     const a = await authenticate(req)

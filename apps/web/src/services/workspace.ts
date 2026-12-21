@@ -115,8 +115,10 @@ export async function request<T>(
       (import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '') + path,
       {
         method,
+        keepalive: path === '/auth/session' && !!body && 'logout' in body,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: {
+          ...(path === '/auth/login' && { 'X-OpsPlus-Session': 'tab' }),
           ...(session?.organisation && {
             'X-Organisation': session.organisation,
           }),

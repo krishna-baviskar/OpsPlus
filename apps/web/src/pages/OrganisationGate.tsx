@@ -1,3 +1,7 @@
+import {
+  rememberOrganisation,
+  savedOrganisation,
+} from '../services/browserSession'
 import { WorkspaceTransition } from '../components/ui/Loading'
 import { Pending, Signal } from '../components/ui/Kit'
 import { useState, type ReactNode, type FormEvent } from 'react'
@@ -17,7 +21,7 @@ import { AuthFrame } from './Login'
 import { InvitationDetails, type Invitation } from './Identity'
 import { Access, connect, validUrls, type Project } from './Projects'
 
-type Directory = {
+export type Directory = {
   available: Affiliation[]
   legacy: boolean
   invitations: Invitation[]
@@ -31,13 +35,16 @@ export default function OrganisationGate({
 }) {
   const location = useLocation()
   const [choice, choose] = useState<string>(
-      typeof location.state?.joined === 'string' ? location.state.joined : '',
+      typeof location.state?.joined === 'string'
+        ? location.state.joined
+        : savedOrganisation(),
     ),
     [ignored, ignore] = useState(false)
   const nav = useNavigate(),
     cache = useQueryClient()
   const q = useQuery({
     queryKey: ['directory', session.user.id],
+    staleTime: 1000,
     queryFn: ({ signal }) =>
       request<Directory>('/organisations', session, undefined, signal),
     retry: false,
@@ -74,6 +81,7 @@ export default function OrganisationGate({
   const switchTo = (org: string, path = '/dashboard#p=all') => {
     void cache.cancelQueries({ queryKey: ['workspace'] })
     cache.removeQueries({ queryKey: ['workspace'] })
+    rememberOrganisation(org)
     choose(org)
     ignore(true)
     nav(path, { replace: true })

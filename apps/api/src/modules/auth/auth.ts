@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   tenantAuth,
   allowedIds,
@@ -38,7 +39,35 @@ export function permit(actor: Actor, ...allowed: Role[]) {
     throw new ApiError(403, 'FORBIDDEN', 'This action is not permitted.')
 }
 
-export function auth(users: Users, secret: string) {
+function publicUser(
+  user: Pick<Actor, 'id' | 'name' | 'email' | 'role' | 'isActive'> & {
+    selfService?: boolean | null
+  },
+): Actor {
+  return {
+    ...(user.selfService && { selfService: true }),
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isActive: user.isActive,
+  }
+}
+
+export function auth(
+  users: Users,
+  secret: string,
+  production = false,
+  loadDirectory?: (actor: Actor) => Promise<unknown>,
+) {
+  const cookie = {
+    path: '/api/auth/session',
+    httpOnly: true,
+    sameSite: 'strict' as const,
+    secure: production,
+  }
+  const cookieName = (id: string) =>
+    (production ? '__Secure-' : '') + 'opsplus-' + id
   const key = Buffer.from(secret)
   const attempts = new Map<string, number>()
   let windowEndsAt = 0
@@ -65,6 +94,12 @@ export function auth(users: Users, secret: string) {
       .get('authorization')
       ?.match(/^Bearer ([\w.-]{1,2048})$/i)?.[1]
     if (!token) throw unauthorized()
+    return (await verify(token)).user
+  }
+
+  async function verify(token: string, sessionId?: string) {
+    let expires: number
+
     let identity: { id: string; version: number }
     try {
       const { payload } = await jwtVerify(token, key, {
@@ -73,6 +108,8 @@ export function auth(users: Users, secret: string) {
         requiredClaims: ['sub', 'iat', 'exp'],
         maxTokenAge: '15m',
       })
+      if (sessionId && payload.jti !== sessionId) throw unauthorized()
+      expires = payload.exp!
       identity = {
         id: objectId.parse(payload.sub),
         version: z.number().int().nonnegative().parse(payload.ver),
@@ -86,17 +123,34 @@ export function auth(users: Users, secret: string) {
       tokenVersion: identity.version,
     })
     if (!user) throw unauthorized()
-    return {
-      ...(user.selfService && { selfService: true }),
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      isActive: user.isActive,
-    }
+    return { user: publicUser(user), expires }
   }
 
   const router = Router()
+  // A tab identifies its own HttpOnly cookie. Other routes still require a bearer.
+  router.post('/session', async (req, res) => {
+    const { sessionId, logout } = parse(
+      z.strictObject({ sessionId: z.uuid(), logout: z.boolean().optional() }),
+      req.body,
+    )
+    const name = cookieName(sessionId)
+    if (logout) {
+      res.clearCookie(name, cookie)
+      return send(res, { signedOut: true })
+    }
+    const token = req
+      .get('cookie')
+      ?.split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(name + '='))
+      ?.slice(name.length + 1)
+    if (!token || token.length > 2048) throw unauthorized()
+    const { user, expires } = await verify(token, sessionId)
+    const directory = await loadDirectory?.(user)
+    const expiresIn = expires - Math.floor(Date.now() / 1000)
+    if (expiresIn <= 0) throw unauthorized()
+    send(res, { user, accessToken: token, expiresIn, sessionId, directory })
+  })
   router.get('/assignees', async (request, response) => {
     const actor = await tenantAuth(users.db, authenticate)(request)
     const selection = request.get('X-Project')
@@ -175,7 +229,12 @@ export function auth(users: Users, secret: string) {
       .select('+passwordHash')
     const match = await verifyPassword(input.password, user?.passwordHash)
     if (!user?.isActive || !match) throw unauthorized()
+    const persist = request.get('X-OpsPlus-Session') === 'tab'
+    const actor = publicUser(user)
+    const directory = persist ? await loadDirectory?.(actor) : undefined
+    const sessionId = randomUUID()
     const accessToken = await new SignJWT({ ver: user.tokenVersion })
+      .setJti(sessionId)
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setSubject(user.id)
       .setIssuer(tokenPolicy.issuer)
@@ -183,7 +242,19 @@ export function auth(users: Users, secret: string) {
       .setIssuedAt()
       .setExpirationTime('15m')
       .sign(key)
-    send(response, { accessToken, tokenType: 'Bearer', expiresIn: 900 })
+    if (persist)
+      response.cookie(cookieName(sessionId), accessToken, {
+        ...cookie,
+        maxAge: 900000,
+      })
+    send(response, {
+      accessToken,
+      tokenType: 'Bearer',
+      expiresIn: 900,
+      user: actor,
+      directory,
+      ...(persist && { sessionId }),
+    })
   })
   router.get('/me', async (request, response) =>
     send(response, await authenticate(request)),

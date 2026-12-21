@@ -219,6 +219,15 @@ try {
   await link(guest, 'Projects')
   await guest.getByRole('article').filter({ hasText: 'ULTRON' }).waitFor()
   assert.equal(await guest.getByText('Beacon API').count(), 0)
+  const pageUrl = guest.url()
+  await guest.reload()
+  await guest.getByRole('article').filter({ hasText: 'ULTRON' }).waitFor()
+  assert.equal(guest.url(), pageUrl)
+  assert.equal(
+    await field(guest, 'Organisation').inputValue(),
+    'atlas-operations',
+  )
+  assert.equal(await guest.getByText('Beacon API').count(), 0)
   await shot(guest, 'switched')
 
   await link(p, 'My profile')
@@ -233,6 +242,9 @@ try {
   const key = await p.locator('.recovery-key code').innerText()
   await button(p, "I've saved my key")
   await button(p, 'Sign out')
+  await field(p, 'Email address').waitFor()
+  await p.reload()
+  await field(p, 'Email address').waitFor()
   await link(p, 'Forgot Password')
   await text(p, 'Forgot password')
   await field(p, 'Email address').fill(admin)
