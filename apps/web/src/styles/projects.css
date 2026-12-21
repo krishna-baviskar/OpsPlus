@@ -52,19 +52,38 @@
   align-content: start;
   gap: 12px;
 }
-.project-nav summary {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 6px 10px;
-  white-space: nowrap;
+.overview .rail .project-nav summary {
+  display: flex;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 7px 20px;
   color: var(--soft);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
-.project-nav summary:before {
-  content: '▾  ';
+.overview .rail .project-nav summary:hover,
+.overview .rail .project-nav summary:focus-visible {
+  background: var(--frost);
+  color: inherit;
 }
-.project-nav input {
-  max-width: 100%;
+.project-nav summary > span {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+.project-nav summary > svg:last-child {
+  width: 16px;
+  transition: transform var(--fast);
+}
+.project-nav details[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.project-options {
+  max-height: min(32dvh, 320px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 .compact .rail .project-nav details {
   display: none;
@@ -87,13 +106,6 @@
       transform: translateY(5px);
     }
   }
-}
-.overview .project-nav summary {
-  padding-inline: 20px;
-}
-.overview .project-nav input {
-  width: calc(100% - 28px);
-  margin: 8px 14px;
 }
 .overview .projects article p {
   margin: 0;

@@ -44,6 +44,33 @@
   gap: 5px;
   min-width: 0;
 }
+.org-picker {
+  position: relative;
+  min-width: 0;
+}
+.org-picker > svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--soft);
+  pointer-events: none;
+}
+.overview .rail .org-picker select {
+  padding-left: 38px;
+}
+.overview .rail .org-switch > a {
+  padding-inline: 6px;
+  gap: 12px;
+  margin-bottom: 0;
+}
+.org-switch > span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--soft);
+  letter-spacing: 0.06em;
+  padding: 4px 6px;
+}
 .org-switch select,
 .org-switch button {
   width: 100%;

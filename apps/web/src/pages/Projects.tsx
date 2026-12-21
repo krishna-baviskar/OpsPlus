@@ -4,7 +4,7 @@ import { Pending, Signal } from '../components/ui/Kit'
 import { useState, useEffect, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { FolderKanban, Plus, Github } from 'lucide-react'
+import { FolderKanban, Plus, Github, ChevronDown, Layers } from 'lucide-react'
 import { useSession, useData, request, type User } from '../services/workspace'
 import { Alert, Loading, Modal } from '../components/ui/Kit'
 import '../styles/projects.css'
@@ -80,7 +80,6 @@ export function ProjectNav() {
   const { project, user, organisation, membership } = useSession(),
     q = useData<Project[]>('/projects')
   const rows = Array.isArray(q.data) ? q.data.filter((p) => !p.archived) : []
-  const [search, set] = useState('')
   const [recent, remember] = useState<string[]>([])
   useEffect(() => {
     try {
@@ -105,35 +104,30 @@ export function ProjectNav() {
       </Link>
       <details>
         <summary aria-busy={q.isLoading}>
-          {q.isLoading ? (
-            <Signal>Projects</Signal>
-          ) : (
-            selected?.name || (project === 'all' ? 'All Projects' : project)
-          )}
+          <Layers aria-hidden="true" />
+          <span>
+            {q.isLoading ? (
+              <Signal>Projects</Signal>
+            ) : (
+              selected?.name || (project === 'all' ? 'All Projects' : project)
+            )}
+          </span>
+          <ChevronDown aria-hidden="true" />
         </summary>
-        <input
-          aria-label="Search projects"
-          value={search}
-          placeholder="Find project"
-          onChange={(e) => set(e.target.value)}
-        />
-        <Link to="/dashboard#p=all">All Projects</Link>
-        {(search
-          ? rows.filter((p) =>
-              p.name.toLowerCase().includes(search.toLowerCase()),
-            )
-          : [...rows].sort(
+        <div className="project-options">
+          <Link to="/dashboard#p=all">All Projects</Link>
+          {[...rows]
+            .sort(
               (a, b) =>
                 (recent.includes(a.slug) ? recent.indexOf(a.slug) : 9) -
                 (recent.includes(b.slug) ? recent.indexOf(b.slug) : 9),
             )
-        )
-          .slice(0, 8)
-          .map((p) => (
-            <Link key={p.slug} to={projectUrl(p)}>
-              {attention(p) ? '!' : '•'} {p.name}
-            </Link>
-          ))}
+            .map((p) => (
+              <Link key={p.slug} to={projectUrl(p)}>
+                {attention(p) ? '!' : '•'} {p.name}
+              </Link>
+            ))}
+        </div>
         {user.role === 'ADMIN' && membership?.role !== 'MEMBER' && (
           <Link to="/projects/new">
             <Plus />

@@ -1,3 +1,4 @@
+import { Building2, Users, Settings, Plus, Mail } from 'lucide-react'
 import {
   rememberOrganisation,
   savedOrganisation,
@@ -259,27 +260,44 @@ export function OrganisationSwitcher() {
   if (!s.switchTo) return null
   return (
     <div className="org-switch">
-      <select
-        value={s.organisation || 'legacy'}
-        aria-label="Organisation"
-        onChange={(e) => s.switchTo?.(e.target.value)}
-      >
-        {s.legacy && <option value="legacy">Legacy workspace</option>}
-        {s.organisations?.map((o) => (
-          <option key={o.slug} value={o.slug}>
-            {o.logo || o.name.slice(0, 2).toUpperCase()} / {o.name}
-          </option>
-        ))}
-      </select>
+      <div className="org-picker">
+        <Building2 aria-hidden="true" />
+        <select
+          value={s.organisation || 'legacy'}
+          aria-label="Organisation"
+          onChange={(e) => s.switchTo?.(e.target.value)}
+        >
+          {s.legacy && <option value="legacy">Legacy workspace</option>}
+          {s.organisations?.map((o) => (
+            <option key={o.slug} value={o.slug}>
+              {o.logo || o.name.slice(0, 2).toUpperCase()} / {o.name}
+            </option>
+          ))}
+        </select>
+      </div>
       {s.membership && (
         <>
           <span>{s.membership.role}</span>
-          <Link to="/team#p=all">Team</Link>
-          <Link to="/organisation">Organisation settings</Link>
+          <Link to="/team#p=all">
+            <Users aria-hidden="true" />
+            Team
+          </Link>
+          <Link to="/organisation">
+            <Settings aria-hidden="true" />
+            Organisation settings
+          </Link>
         </>
       )}
-      <Link to="/organisations/new">Create organisation</Link>
-      {!!s.pending && <Link to="/invitations">Invitations ({s.pending})</Link>}
+      <Link to="/organisations/new">
+        <Plus aria-hidden="true" />
+        Create organisation
+      </Link>
+      {!!s.pending && (
+        <Link to="/invitations">
+          <Mail aria-hidden="true" />
+          Invitations ({s.pending})
+        </Link>
+      )}
     </div>
   )
 }
