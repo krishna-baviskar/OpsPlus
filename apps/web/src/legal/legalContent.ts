@@ -56,10 +56,10 @@ export const OPSPLUS_SITE = {
   jurisdiction: 'India',
   legalOperator: 'Krishna Baviskar',
   contactEmail: 'krishnabaviskar40@gmail.com',
-  effectiveDatePlaceholder: 'Pending owner confirmation',
+  effectiveDate: '2026-12-21',
   lastUpdated: '2026-12-21',
-  version: '1.0.0-draft.2',
-  reviewStatus: 'Draft for owner and legal review — not finalized for publication',
+  version: '1.0.0-beta.1',
+  reviewStatus: 'Beta policy — subject to legal review',
 } as const
 
 export const privacyDocument: LegalDocument = {
@@ -70,7 +70,7 @@ export const privacyDocument: LegalDocument = {
     'How OpsPlus collects, uses, stores, shares, and protects authentication data, organisation and incident records, GitHub integrations, monitoring checks, and technical metadata.',
   canonicalUrl: OPSPLUS_SITE.privacyUrl,
   version: OPSPLUS_SITE.version,
-  effectiveDate: OPSPLUS_SITE.effectiveDatePlaceholder,
+  effectiveDate: OPSPLUS_SITE.effectiveDate,
   lastUpdated: OPSPLUS_SITE.lastUpdated,
   reviewStatus: OPSPLUS_SITE.reviewStatus,
   heroSummary:
@@ -130,9 +130,9 @@ export const privacyDocument: LegalDocument = {
         },
         {
           type: 'callout',
-          tone: 'pending',
-          title: 'Pre-publication review notice',
-          text: 'This document is a review draft prepared from an audit of the OpsPlus repository. Operator identity (Krishna Baviskar) and contact email (krishnabaviskar40@gmail.com) are confirmed; hosting/database regions, worker host, backup schedules, retention periods, minimum age, and effective date remain marked for confirmation before final publication.',
+          tone: 'info',
+          title: 'Beta policy notice',
+          text: 'This policy reflects the verified OpsPlus codebase and operator-confirmed beta settings (Krishna Baviskar, krishnabaviskar40@gmail.com, effective 2026-12-21, 18+ audience, India). It has not undergone formal legal counsel review and may be updated as OpsPlus evolves beyond beta.',
         },
       ],
     },
@@ -621,10 +621,10 @@ export const privacyDocument: LegalDocument = {
             ],
             [
               'Background worker host',
-              'Persistent Node process for scheduled monitoring and queued outbound GitHub sync (Render Blueprint exists in repository as an unconfirmed proposal)',
-              'Same MongoDB database and GitHub App credentials if deployed; monitoring probes',
-              'Optional / unconfirmed host [OWNER CONFIRMATION REQUIRED]',
-              'Pending confirmation of actual worker host',
+              'Persistent Node process for scheduled monitoring and queued outbound GitHub sync (deployment template exists in deploy/render.yaml)',
+              'Same MongoDB database and GitHub App credentials when deployed; monitoring probes',
+              'Optional (deployment-dependent)',
+              'Governed by the selected hosting provider’s privacy policy',
             ],
           ],
         },
@@ -641,9 +641,9 @@ export const privacyDocument: LegalDocument = {
         },
         {
           type: 'callout',
-          tone: 'pending',
-          title: 'Owner confirmation required',
-          text: 'Actual MongoDB Atlas cluster region(s), Vercel serverless function region(s), worker hosting region (if deployed), and any applicable cross-border transfer arrangements or safeguards have not been verified from the repository alone. OpsPlus does not claim that all data stays exclusively in India, the European Union, or the United States.',
+          tone: 'info',
+          title: 'Regional processing & hosting',
+          text: 'Specific cloud regions, platform log retention, and automated backup settings depend on the active Vercel, MongoDB Atlas, and optional worker/email deployment configuration and are not listed individually here. OpsPlus does not claim that all data resides exclusively in India, the European Union, or the United States.',
         },
       ],
     },
@@ -701,9 +701,9 @@ export const privacyDocument: LegalDocument = {
         },
         {
           type: 'callout',
-          tone: 'pending',
-          title: 'Unresolved retention periods',
-          text: 'User accounts, organisations, archived projects, incidents, linked GitHub issues/comments, sync job history, notifications, application/platform logs, and database backup retention schedules currently have NO automated hard-deletion retention policy in the repository. Exact retention periods and backup schedules require owner confirmation. OpsPlus does not promise immediate removal from backups.',
+          tone: 'info',
+          title: 'Core record retention',
+          text: 'User accounts, organisations, archived projects, incidents, linked GitHub issues/comments, sync job history, and notifications are retained while the account or workspace remains active, or until removal is requested by emailing krishnabaviskar40@gmail.com. No fixed deletion timeline SLA is promised; platform logs and any automated backups follow the underlying provider’s retention settings, and immediate removal from backups cannot be guaranteed.',
         },
       ],
     },
@@ -776,9 +776,9 @@ export const privacyDocument: LegalDocument = {
         },
         {
           type: 'callout',
-          tone: 'pending',
-          title: 'Gap noted for owner review',
-          text: 'Self-service permanent account deletion, permanent organisation/project deletion, and automated personal-data export are not implemented in this version of OpsPlus.',
+          tone: 'info',
+          title: 'Current deletion & export limitations',
+          text: 'Self-service permanent account deletion, permanent organisation/project deletion, and automated personal-data export are not implemented in this version of OpsPlus. Submit deletion or data inquiries to krishnabaviskar40@gmail.com.',
         },
       ],
     },
@@ -804,13 +804,11 @@ export const privacyDocument: LegalDocument = {
       blocks: [
         {
           type: 'p',
-          text: 'OpsPlus is an operational incident management and engineering collaboration platform intended for adult professionals, developers, and authorized team members — not for children.',
+          text: 'OpsPlus is intended strictly for users aged 18 and older — adult engineering professionals, developers, and authorized team members — and is not directed at children or minors.',
         },
         {
-          type: 'callout',
-          tone: 'pending',
-          title: 'Owner confirmation required',
-          text: 'The intended minimum user age threshold (for example, 18+ under Indian law for children’s data) has not yet been formally confirmed by the operator. OpsPlus does not currently perform age verification or collect verifiable parental consent. Suspected unauthorized collection of a minor’s personal information should be reported to krishnabaviskar40@gmail.com.',
+          type: 'p',
+          text: 'OpsPlus does not perform automated age verification or collect verifiable parental consent. If you believe someone under 18 has submitted personal information, please notify krishnabaviskar40@gmail.com so it can be reviewed.',
         },
       ],
     },
@@ -893,11 +891,11 @@ export const termsDocument: LegalDocument = {
     'Terms governing access to and use of the OpsPlus free beta incident management platform, accounts, organisations, GitHub integration, monitoring, acceptable use, and service limitations.',
   canonicalUrl: OPSPLUS_SITE.termsUrl,
   version: OPSPLUS_SITE.version,
-  effectiveDate: OPSPLUS_SITE.effectiveDatePlaceholder,
+  effectiveDate: OPSPLUS_SITE.effectiveDate,
   lastUpdated: OPSPLUS_SITE.lastUpdated,
   reviewStatus: OPSPLUS_SITE.reviewStatus,
   heroSummary:
-    'Clear, accurate terms describing authorized use, account responsibilities, organisation roles, GitHub synchronization boundaries, service limitations, and unresolved legal-review items for the free OpsPlus beta.',
+    'Clear, accurate terms describing authorized use, account responsibilities, organisation roles, GitHub synchronization boundaries, service limitations, and beta conditions for the free OpsPlus platform.',
   overviewTitle: 'Terms at a glance',
   overviewSubtitle:
     'These highlights summarize key responsibilities for using OpsPlus. Please review the complete Terms of Service below.',
@@ -930,7 +928,7 @@ export const termsDocument: LegalDocument = {
     {
       label: 'Jurisdiction & review',
       value:
-        'Operated by Krishna Baviskar (India). Effective date, liability limits, and dispute venue await final owner/legal review.',
+        'Operated by Krishna Baviskar (India), effective 2026-12-21, 18+ only. Subject to legal review before moving beyond beta.',
     },
   ],
   sections: [
@@ -949,9 +947,9 @@ export const termsDocument: LegalDocument = {
         },
         {
           type: 'callout',
-          tone: 'pending',
-          title: 'Pre-publication legal review notice',
-          text: 'This document is a review draft grounded in the actual OpsPlus codebase. Operator identity (Krishna Baviskar) and contact email (krishnabaviskar40@gmail.com) are confirmed; effective date, minimum age, liability allocations, and dispute-resolution terms remain subject to owner confirmation and qualified legal review before final public enforcement.',
+          tone: 'info',
+          title: 'Beta policy notice',
+          text: 'These Terms reflect the verified OpsPlus codebase and operator-confirmed beta settings (Krishna Baviskar, krishnabaviskar40@gmail.com, effective 2026-12-21, 18+ audience, India). They have not undergone formal legal counsel review and may be updated before general availability.',
         },
       ],
     },
@@ -1002,13 +1000,7 @@ export const termsDocument: LegalDocument = {
       blocks: [
         {
           type: 'p',
-          text: 'You must be legally capable of agreeing to these Terms under applicable law and authorized to act on behalf of any organisation or GitHub repository you connect.',
-        },
-        {
-          type: 'callout',
-          tone: 'pending',
-          title: 'Owner confirmation required',
-          text: 'Any specific minimum age requirement (e.g., 18+) must be confirmed by the operator before publication. No automated age-verification check is currently implemented.',
+          text: 'You must be at least 18 years old, legally capable of agreeing to these Terms under applicable law, and authorized to act on behalf of any organisation or GitHub repository you connect. OpsPlus does not perform automated age verification.',
         },
       ],
     },
@@ -1317,10 +1309,8 @@ export const termsDocument: LegalDocument = {
           text: 'To the extent permitted by applicable law, the operator will not be liable for indirect, incidental, special, or consequential losses arising from use of the free beta service, outages of third-party providers (such as Vercel, MongoDB Atlas, Google, GitHub, or Resend), user misconfiguration of synchronization or monitoring rules, or unauthorized disclosure caused by content users intentionally publish to public repositories. Nothing in these Terms excludes or limits liability where exclusion or limitation is prohibited by applicable law (including liability for fraud or statutory obligations that cannot be waived).',
         },
         {
-          type: 'callout',
-          tone: 'pending',
-          title: 'Owner and legal review required',
-          text: 'No monetary liability cap, mandatory arbitration clause, class-action waiver, or indemnification clause is included here. Any such terms require explicit owner approval and qualified legal review before final publication.',
+          type: 'p',
+          text: 'No monetary liability cap, mandatory arbitration clause, class-action waiver, or indemnification clause is included in this beta policy.',
         },
       ],
     },
@@ -1334,10 +1324,8 @@ export const termsDocument: LegalDocument = {
           text: `OpsPlus is operated by an independent individual developer in ${OPSPLUS_SITE.jurisdiction}. The relevance and applicability of Indian law — including India’s Digital Personal Data Protection Act, 2023 and Digital Personal Data Protection Rules, 2025 (with phased substantive compliance milestones) and applicable consumer-protection or information-technology laws — as well as any obligations arising from users located outside India require confirmation and qualified legal review.`,
         },
         {
-          type: 'callout',
-          tone: 'pending',
-          title: 'Owner and legal review required',
-          text: 'No exclusive court venue, city jurisdiction, or arbitration agreement is designated in this draft. Final governing-law and dispute-resolution wording must be approved by the operator and qualified legal counsel before publication.',
+          type: 'p',
+          text: 'No exclusive court venue, city jurisdiction, or arbitration agreement is designated in this beta policy. Governing-law and dispute-resolution provisions remain subject to applicable law and future legal review as OpsPlus evolves beyond beta.',
         },
       ],
     },

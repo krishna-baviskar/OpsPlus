@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -49,7 +50,9 @@ describe('Legal pages and public routing', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' }),
     ).toBeVisible()
-    expect(document.title).toBe('Privacy Policy | OpsPlus')
+    await waitFor(() =>
+      expect(document.title).toBe('Privacy Policy | OpsPlus'),
+    )
     expect(
       document.head.querySelector('link[rel="canonical"]'),
     ).toHaveAttribute('href', OPSPLUS_SITE.privacyUrl)
@@ -92,7 +95,9 @@ describe('Legal pages and public routing', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Terms of Service' }),
     ).toBeVisible()
-    expect(document.title).toBe('Terms of Service | OpsPlus')
+    await waitFor(() =>
+      expect(document.title).toBe('Terms of Service | OpsPlus'),
+    )
     expect(
       document.head.querySelector('link[rel="canonical"]'),
     ).toHaveAttribute('href', OPSPLUS_SITE.termsUrl)
@@ -134,8 +139,9 @@ describe('Legal pages and public routing', () => {
     expect(combined).toContain(OPSPLUS_SITE.legalOperator)
     expect(combined).toContain(OPSPLUS_SITE.contactEmail)
     expect(combined).toContain('MIT License')
-    expect(combined).not.toContain('Legal operator full name]')
-    expect(combined).not.toContain('Monitored privacy and support contact email]')
+    expect(combined).toContain('18 and older')
+    expect(combined).not.toContain('OWNER CONFIRMATION REQUIRED')
+    expect(combined).not.toContain('Pending owner confirmation')
     expect(combined).not.toContain('does not currently include a root LICENSE file')
   })
 
