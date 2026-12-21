@@ -1,3 +1,4 @@
+import { Social } from './Social'
 import { Pending } from '../components/ui/Kit'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { useTheme } from '../services/theme'
@@ -196,6 +197,7 @@ export default function Login({
           <ArrowRight />
         </button>
       </form>
+      <Social signedIn={signedIn} disabled={busy} />
       <div className="auth-links">
         <Link to="/register">Create Account</Link>
         <Link to="/forgot-password">Forgot Password</Link>

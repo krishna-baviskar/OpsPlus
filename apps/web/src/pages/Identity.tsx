@@ -1,3 +1,4 @@
+import { Social } from './Social'
 import { Pending, Signal } from '../components/ui/Kit'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
@@ -452,6 +453,9 @@ export default function Identity({ session }: { session?: Session }) {
           </>
         )}
       </form>
+      {!session && !done && (signup || (preview && invite)) && (
+        <Social disabled={busy} invitation={token} />
+      )}
     </AuthFrame>
   )
 }

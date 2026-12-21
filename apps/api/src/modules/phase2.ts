@@ -1,6 +1,7 @@
 import { bridgeRoutes } from './github/bridge.ts'
 import { directory, organisationRoutes } from './organisations.ts'
 import { mailer, type Message } from './auth/mail.ts'
+import { oauthRoutes } from './auth/oauth.ts'
 import { accountRoutes } from './auth/accounts.ts'
 import { tenantAuth, initTenancy } from './tenancy.ts'
 import { waitUntil } from '@vercel/functions'
@@ -65,6 +66,7 @@ export async function phase2Routes(
   if (workspace && authentication) {
     const mail = mailer(config, capture)
     authentication.router.use(
+      oauthRoutes(users, authentication, config),
       accountRoutes(users, authentication.authenticate, mail, config),
     )
     workspace.router.use(

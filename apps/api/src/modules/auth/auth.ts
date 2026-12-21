@@ -8,7 +8,7 @@ import {
   denied,
   type Organisation,
 } from '../tenancy.ts'
-import { Router, type Request } from 'express'
+import { Router, type Request, type Response } from 'express'
 import { SignJWT, jwtVerify } from 'jose'
 import { z } from 'zod'
 import { ApiError, parse, send } from '../../middleware/api.ts'
@@ -100,7 +100,7 @@ export function auth(
   async function verify(token: string, sessionId?: string) {
     let expires: number
 
-    let identity: { id: string; version: number }
+    let identity: { id: string; version: number; issued: number }
     try {
       const { payload } = await jwtVerify(token, key, {
         ...tokenPolicy,
@@ -112,6 +112,7 @@ export function auth(
       expires = payload.exp!
       identity = {
         id: objectId.parse(payload.sub),
+        issued: z.number().parse(payload.iat),
         version: z.number().int().nonnegative().parse(payload.ver),
       }
     } catch {
@@ -126,6 +127,8 @@ export function auth(
     return {
       user: publicUser(user),
       verified: user.verifiedAt instanceof Date,
+      issued: identity.issued,
+      version: identity.version,
       expires,
     }
   }
@@ -247,6 +250,16 @@ export function auth(
     }
     if (!user?.isActive || !match) throw unauthorized()
     const persist = request.get('X-OpsPlus-Session') === 'tab'
+    await issue(response, user, persist)
+  })
+  async function issue(
+    response: Response,
+    user: InstanceType<Users>,
+    persist = true,
+    beforeSend?: () => Promise<void>,
+  ) {
+    const checked = performance.now()
+    response.locals.timings ??= {}
     const actor = publicUser(user)
     const directory = persist
       ? await loadDirectory?.(actor, user.verifiedAt instanceof Date)
@@ -264,6 +277,7 @@ export function auth(
       .setIssuedAt()
       .setExpirationTime('15m')
       .sign(key)
+    await beforeSend?.()
     if (persist)
       response.cookie(cookieName(sessionId), accessToken, {
         ...cookie,
@@ -277,9 +291,23 @@ export function auth(
       directory,
       ...(persist && { sessionId }),
     })
-  })
+  }
+  async function recent(req: Request) {
+    const token = req
+      .get('authorization')
+      ?.match(/^Bearer ([\w.-]{1,2048})$/i)?.[1]
+    if (!token) throw unauthorized()
+    const result = await verify(token)
+    if (Date.now() / 1000 - result.issued > 300)
+      throw new ApiError(
+        403,
+        'RECENT',
+        'Sign out and sign in again before changing connected accounts.',
+      )
+    return result
+  }
   router.get('/me', async (request, response) =>
     send(response, await authenticate(request)),
   )
-  return { router, authenticate }
+  return { router, authenticate, issue, recent }
 }

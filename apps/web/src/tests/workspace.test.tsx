@@ -44,11 +44,24 @@ it('requires authentication and a valid email and supports password visibility',
 it('keeps invalid credentials on the sign-in page', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => Response.json({ success: false }, { status: 401 })),
+    vi.fn(async (url: string) =>
+      url.endsWith('/auth/providers')
+        ? Response.json({
+            success: true,
+            data: { google: true, github: false },
+          })
+        : Response.json({ success: false }, { status: 401 }),
+    ),
   )
   mount('/login')
   fireEvent.submit(screen.getByLabelText('Password').closest('form')!)
   expect(await screen.findByRole('alert')).toHaveTextContent('Check your email')
+  expect(
+    screen.getByRole('button', { name: 'Continue with Google' }),
+  ).toBeEnabled()
+  expect(
+    screen.getByRole('button', { name: 'Continue with GitHub' }),
+  ).toBeDisabled()
 })
 it('guards creation for viewers after real session orchestration and signs out', async () => {
   vi.stubGlobal('scrollTo', vi.fn())

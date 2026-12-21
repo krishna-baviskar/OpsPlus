@@ -37,6 +37,7 @@ export function createApp({ config, logger, isReady, modules }: Dependencies) {
               : 'unmatched',
           statusCode: response.statusCode,
           timings: response.locals.timings,
+          oauth: response.locals.oauth,
           durationMs: Math.round(performance.now() - started),
         },
         'HTTP request',

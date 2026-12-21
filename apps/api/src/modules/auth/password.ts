@@ -18,8 +18,8 @@ export async function hashPassword(password: string) {
   return scheme + ':' + salt + ':' + hash.toString('hex')
 }
 
-export async function verifyPassword(password: string, stored = dummy) {
-  const [format, salt, digest] = stored.split(':')
+export async function verifyPassword(password: string, stored?: string | null) {
+  const [format, salt, digest] = (stored ?? dummy).split(':')
   if (
     format !== scheme ||
     !salt ||
@@ -29,5 +29,5 @@ export async function verifyPassword(password: string, stored = dummy) {
   )
     return false
   const actual = await deriveKey(password, salt, 64)
-  return timingSafeEqual(actual, Buffer.from(digest, 'hex'))
+  return !!stored && timingSafeEqual(actual, Buffer.from(digest, 'hex'))
 }

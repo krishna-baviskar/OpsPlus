@@ -18,6 +18,7 @@ const icons: Record<string, typeof Activity> = {
   Members: UsersRound,
   Advanced: ShieldAlert,
   Profile: UserRound,
+  'Connected Accounts': KeyRound,
   Memberships: Building2,
   Password: LockKeyhole,
   Recovery: KeyRound,

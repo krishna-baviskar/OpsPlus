@@ -112,7 +112,16 @@ it.each(['/login', '/register'])(
           resolve = r
         }),
     )
-    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('fetch', (url: string) =>
+      url.endsWith('/auth/providers')
+        ? Promise.resolve(
+            Response.json({
+              success: true,
+              data: { google: true, github: true },
+            }),
+          )
+        : fetch(),
+    )
     render(
       <MemoryRouter initialEntries={[path]}>
         {path === '/login' ? (

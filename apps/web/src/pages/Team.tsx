@@ -1,3 +1,4 @@
+import { Connected } from './Social'
 import { SettingsNav } from '../components/ui/SettingsNav'
 import { useLocation } from 'react-router'
 import { Pending, Signal } from '../components/ui/Kit'
@@ -842,9 +843,12 @@ export function Account() {
   const [newKey, showKey] = useState('')
   const location = useLocation()
   const [tab, select] = useState(
-    new URLSearchParams(location.search).get('tab') === 'password'
-      ? 'Password'
-      : 'Profile',
+    new URLSearchParams(location.search).has('oauth') ||
+      new URLSearchParams(location.search).get('tab') === 'connected'
+      ? 'Connected Accounts'
+      : new URLSearchParams(location.search).get('tab') === 'password'
+        ? 'Password'
+        : 'Profile',
   )
   const nav = useNavigate()
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -919,8 +923,15 @@ export function Account() {
           fail('')
           select(v)
         }}
-        items={['Profile', 'Memberships', 'Password', 'Recovery']}
+        items={[
+          'Profile',
+          'Memberships',
+          'Password',
+          'Recovery',
+          'Connected Accounts',
+        ]}
       />
+      {tab === 'Connected Accounts' && <Connected />}
       <form
         hidden={tab !== 'Profile'}
         className="panel desk-profile"

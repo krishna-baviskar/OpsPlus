@@ -29,10 +29,11 @@ const secret = randomBytes(32).toString('hex')
 const db = mongoose.createConnection(uri.href)
 const api = 'http://127.0.0.1:4098/api'
 const web = 'http://localhost:5198'
+const oauthTest=process.argv.includes('--oauth')
 const bridgeTest = process.argv.includes('--bridge')
 const projectTest = bridgeTest || process.argv.includes('--projects')
 const serverlessSync = projectTest && process.argv.includes('--serverless-sync')
-const fixture = projectTest
+const fixture = oauthTest?['--import','./apps/web/e2e/fixture-oauth.mjs']:projectTest
   ? ['--import', './apps/web/e2e/fixture-github.mjs']
   : []
 const options = {
@@ -40,6 +41,7 @@ const options = {
   env: {
     ...process.env,
     NODE_ENV: 'test',
+    ...(oauthTest&&{CORS_ORIGIN:web,GOOGLE_CLIENT_ID:'fixture',GOOGLE_CLIENT_SECRET:randomUUID(),GOOGLE_CALLBACK_URL:web+'/api/auth/google/callback',GITHUB_OAUTH_CLIENT_ID:'fixture-github',GITHUB_OAUTH_CLIENT_SECRET:randomUUID(),GITHUB_OAUTH_CALLBACK_URL:web+'/api/auth/github/callback'}),
     ...(serverlessSync && { VERCEL: '1' }),
     MONITOR_URLS: 'https://ops.example.com/health',
     PORT: '4098',
@@ -235,6 +237,10 @@ try {
   await page.goto(web + '/login')
   await page.getByText('Welcome back').waitFor()
   await shot('login')
+  if(oauthTest){
+    const {journey}=await import('./oauth.mjs')
+    await journey({page,web,root,login,assert})
+  }else{
   await login('admin')
   await page.getByText('No incidents to show').first().waitFor()
   if (projectTest) {
@@ -669,6 +675,7 @@ try {
       await verifyRestore(db)
     }
   }
+  }
   console.log('Browser journey passed')
 } finally {
   if (stopped) compose('up', '-d', '--wait', 'mongodb-test')
@@ -680,6 +687,7 @@ try {
     for (const name of [
       'incidents',
       'users',
+      'oauthFlows','oauthLimits',
       'incidentcounters',
       'projects',
       'githubGrants',

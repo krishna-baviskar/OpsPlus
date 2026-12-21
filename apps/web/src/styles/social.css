@@ -1,0 +1,90 @@
+﻿.login .auth .social-login {
+  display: grid;
+  gap: 9px;
+  width: min(100%, 440px);
+  justify-self: center;
+  text-align: center;
+}
+.social-login > span {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.social-login > span:before,
+.social-login > span:after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}
+.social-login > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.login .auth .social-login button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px;
+  min-height: 40px;
+  font-size: 13px;
+  transition: transform 0.16s ease;
+}
+.social-login button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+.social-login button:not(:disabled):active {
+  transform: scale(0.98);
+}
+.social-login button:focus-visible {
+  outline: 2px solid #947afa;
+  outline-offset: 2px;
+}
+.social-login button:disabled {
+  opacity: 0.55;
+}
+.social-settings > div,
+.social-settings form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  border-top: 1px solid #9294ab44;
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+}
+.social-settings strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 430px), (min-width: 801px) and (max-width: 970px) {
+  .social-login > div {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 800px) {
+  .overview.login .auth:has(.social-login) {
+    gap: 7px;
+    padding-bottom: 8px;
+  }
+  .login .auth:has(.social-login) form label {
+    margin-top: 6px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .social-spin {
+    animation: social-spin 1s linear infinite;
+  }
+}
+@keyframes social-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
