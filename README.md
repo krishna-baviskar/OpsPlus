@@ -2,7 +2,13 @@
 
 # OpsPlus
 
-**Incident management, GitHub issue synchronization and service monitoring**
+**Open-source incident management for teams that use GitHub**
+
+OpsPlus helps engineering teams monitor services, turn incident reports into GitHub issues and verify fixes before closing incidents.
+
+**Free to self-host, forever.** Run the web app, API, background worker and MongoDB database on your own infrastructure. You control where incident data is stored and who can access it. The [MIT license](LICENSE) lets you use this version indefinitely without subscription fees. Hosting and third-party services may cost extra.
+
+[Self-host OpsPlus](docs/runbook.md) · [Run locally](#run-locally) · [Open OpsPlus](https://opspluse.vercel.app) · [Watch the 3:36 tour](https://raw.githubusercontent.com/krishna-baviskar/OpsPlus/main/docs/opsplus-demo.mp4)
 
 [![CI](https://github.com/krishna-baviskar/OpsPlus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/krishna-baviskar/OpsPlus/actions/workflows/ci.yml)
 [![Node.js 24 or 26](https://img.shields.io/badge/Node.js-24%20%7C%2026-28754A?style=flat-square&logo=nodedotjs&logoColor=white)](docs/setup.md)
@@ -14,15 +20,17 @@
 [![Vercel guide](https://img.shields.io/badge/Vercel-Deploy%20guide-141414?style=flat-square&logo=vercel&logoColor=white)](docs/vercel.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-[Open OpsPlus](https://opspluse.vercel.app) · [Watch the 3:36 tour](https://raw.githubusercontent.com/krishna-baviskar/OpsPlus/main/docs/opsplus-demo.mp4) · [User handbook](docs/handbook.md) · [Troubleshooting](docs/troubleshooting.md) · [All guides](docs/README.md)
-
 </div>
 
-A customer pays for an order but never receives a receipt. The checkout endpoint still responds. An engineer needs the original report, the service history and a way to prove the customer can now complete the journey. OpsPlus keeps that work in one incident and requires a different person to verify the fix before closure.
+**Want to keep incident details private?** Review what you share before enabling [GitHub sync](docs/github-bridge.md) or other integrations. Published content leaves your infrastructure and follows the destination's access settings.
+
+[User handbook](docs/handbook.md) · [Troubleshooting](docs/troubleshooting.md) · [All guides](docs/README.md)
 
 [![OpsPlus product tour showing the application and chapter guide](docs/screenshots/tour.jpg)](https://raw.githubusercontent.com/krishna-baviskar/OpsPlus/main/docs/opsplus-demo.mp4)
 
 [Download MP4](docs/opsplus-demo.mp4) · [Read the transcript](docs/demo-transcript.md) · [Run a viewer sandbox](docs/demonstration-guide.md)
+
+If OpsPlus helps your team, **star this repository** or share the [product tour](https://github.com/krishna-baviskar/OpsPlus#opsplus) with someone who handles on-call incidents. To help shape the project, [join the discussion on open issues](https://github.com/krishna-baviskar/OpsPlus/issues) or [contribute a fix](CONTRIBUTING.md).
 
 The tour combines local browser recordings and screenshots with synthetic incidents and simulated providers. If GitHub shows a file-size notice, choose **Download raw file**. The guides describe the code on `main`. A hosted installation can have different features depending on configuration, permissions and deployment.
 
