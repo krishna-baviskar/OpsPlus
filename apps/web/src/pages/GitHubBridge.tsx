@@ -68,6 +68,7 @@ type Entry = {
   reason?: string
 }
 type Card = {
+  delayed?: boolean
   state: string
   version: number
   operation?: string
@@ -427,8 +428,8 @@ export function LinkedIssue({ item }: { item: Incident }) {
     (['Pending', 'Retry scheduled', 'Synchronizing'].includes(b.state) ||
       (!!b.dirty && b.state === 'Synchronized'))
   useEffect(() => {
-    watch(pending)
-  }, [pending])
+    watch(pending && !b?.delayed)
+  }, [pending, b?.delayed])
   useEffect(() => {
     if (b?.version !== undefined && b.version > item.version)
       void cache.invalidateQueries({
@@ -493,6 +494,19 @@ export function LinkedIssue({ item }: { item: Incident }) {
       <small role="status">
         {pending && <Signal />} {b.state} {b.last && ' · ' + time(b.last)}
       </small>
+      {b.delayed && (
+        <div role="status">
+          <p>
+            GitHub synchronization is overdue. Check the worker if the delay
+            continues.
+          </p>
+          {write(s.user) && (
+            <button disabled={busy} onClick={() => run('resume')}>
+              Retry pending request
+            </button>
+          )}
+        </div>
+      )}
       {b.error && <p role="alert">{b.error}</p>}
       {b.review && <p>{b.review} · Follow the incident review workflow.</p>}
       {linked && (

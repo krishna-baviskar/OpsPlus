@@ -38,6 +38,20 @@ services:
         sync: false
       - key: MONITOR_URLS
         sync: false
+      - key: GITHUB_APP_ID
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_APP_PRIVATE_KEY
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false
+      - key: GITHUB_CALLBACK_URL
+        sync: false
   - type: worker
     name: opsplus-worker
     runtime: node
@@ -52,9 +66,48 @@ services:
         value: production
       - key: JWT_SECRET
         generateValue: true
-      - key: MONGODB_URI
-        sync: false
+
       - key: CORS_ORIGIN
         sync: false
       - key: MONITOR_URLS
         sync: false
+      - key: MONGODB_URI
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: MONGODB_URI
+      - key: GITHUB_APP_ID
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: GITHUB_APP_ID
+      - key: GITHUB_APP_SLUG
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: GITHUB_APP_SLUG
+      - key: GITHUB_CLIENT_ID
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: GITHUB_CLIENT_ID
+      - key: GITHUB_CLIENT_SECRET
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: GITHUB_CLIENT_SECRET
+      - key: GITHUB_APP_PRIVATE_KEY
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: GITHUB_APP_PRIVATE_KEY
+      - key: GITHUB_WEBHOOK_SECRET
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: GITHUB_WEBHOOK_SECRET
+      - key: GITHUB_CALLBACK_URL
+        fromService:
+          type: web
+          name: opsplus-api
+          envVarKey: GITHUB_CALLBACK_URL

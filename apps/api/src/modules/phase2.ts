@@ -1,3 +1,4 @@
+import { processLink } from './github/operations.ts'
 import { bridgeRoutes } from './github/bridge.ts'
 import { directory, organisationRoutes } from './organisations.ts'
 import { mailer, type Message } from './auth/mail.ts'
@@ -29,7 +30,26 @@ export async function phase2Routes(
   if (!config.JWT_SECRET && !config.GITHUB_WEBHOOK_SECRET) return undefined
   const users = userModel(database)
   const models = incidentModels(database)
-  const service = incidentService(models, users)
+  function dispatch(
+    projectId: string,
+    id: string,
+    key: string,
+    manual = false,
+  ) {
+    if (!config.GITHUB_APP_ID || (!manual && process.env.VERCEL !== '1')) return
+    const task = processLink(database, config, { projectId, id, key }).catch(
+      () => {
+        console.error(
+          JSON.stringify({
+            event: 'github.dispatch.failure',
+            correlation: key,
+          }),
+        )
+      },
+    )
+    if (process.env.VERCEL === '1') waitUntil(task)
+  }
+  const service = incidentService(models, users, dispatch)
   const authentication = config.JWT_SECRET
     ? auth(
         users,
@@ -94,7 +114,7 @@ export async function phase2Routes(
           }),
         )
       }),
-      bridgeRoutes(database, config),
+      bridgeRoutes(database, config, dispatch),
       issueRoutes(database, service),
     )
   }

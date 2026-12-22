@@ -248,12 +248,24 @@ export function classify(
 }
 const locks = (c: Connection) =>
   c.db!.collection<{ _id: number; until: Date; lease: string }>('githubLocks')
-export async function processLink(c: Connection, cfg: Config) {
+export async function processLink(
+  c: Connection,
+  cfg: Config,
+  target?: { projectId: string; id: string; key: string },
+) {
   const table = rows(c),
     now = new Date(),
     lease = randomUUID()
   const row = await table.findOneAndUpdate(
     {
+      ...(target && {
+        projectId: target.projectId,
+        _id: new Types.ObjectId(target.id),
+        'bridge.key': target.key,
+        'bridge.state': {
+          $in: ['Pending', 'Retry scheduled', 'Synchronizing'],
+        },
+      }),
       $and: [
         {
           $or: [

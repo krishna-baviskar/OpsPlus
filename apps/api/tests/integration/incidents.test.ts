@@ -1530,7 +1530,30 @@ it('queues atomically, reconciles a lost creation response, and keeps verificati
       for (let i = 0; i < 12; i++)
         if (!(await processLink(connection, config))) break
     }
+    const queued = await table.findOne(where)
+    const target = { projectId: 'default', id, key: queued!.bridge!.key }
+    expect(
+      await processLink(connection, config, { ...target, key: randomUUID() }),
+    ).toBe(false)
+    const resume = () =>
+      api
+        .post(path)
+        .set('Authorization', bearer('engineer'))
+        .send({
+          action: 'resume',
+          confirmed: true,
+          version: queued!.version,
+          key: target.key,
+        })
+    await resume().expect(409)
+    await table.updateOne(where, { $set: { 'bridge.next': new Date(0) } })
+    await resume().expect(202)
     await Promise.all([drain(), drain()])
+    await vi.waitFor(async () =>
+      expect((await table.findOne(where))?.bridge?.state).toBe(
+        'Retry scheduled',
+      ),
+    )
     const pending = await table.findOne(where)
     expect(pending?.bridge?.state).toBe('Retry scheduled')
     expect(pending?.bridge?.sent).toBe(true)

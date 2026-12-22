@@ -97,7 +97,11 @@ export function allowedActions(
   return actions
 }
 
-export function incidentService(models: IncidentModels, users: Users) {
+export function incidentService(
+  models: IncidentModels,
+  users: Users,
+  dispatch?: (project: string, id: string, key: string) => void,
+) {
   const { incidents } = models
   const repo = repository(models)
   type Incident = Awaited<ReturnType<typeof repo.get>>
@@ -251,6 +255,7 @@ export function incidentService(models: IncidentModels, users: Users) {
         }
         throw e
       })
+    if (bridge) dispatch?.(current(), String(incident._id), bridge.key)
     return response(incident)
   }
 

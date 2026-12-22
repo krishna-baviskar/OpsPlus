@@ -1,4 +1,4 @@
-﻿import { Router } from 'express'
+import { Router } from 'express'
 import { Types, type Connection } from 'mongoose'
 import { z } from 'zod'
 import type { Config } from '../../config/env.ts'
@@ -26,6 +26,15 @@ import {
   duplicate,
   type Job,
 } from './link.ts'
+function delayed(job?: Job) {
+  if (!job) return false
+  if (job.state === 'Synchronizing')
+    return !!job.until && +job.until <= Date.now()
+  return (
+    (job.state === 'Pending' || job.state === 'Retry scheduled') &&
+    +job.next <= Date.now() - 60000
+  )
+}
 const command = z.strictObject({
   version: z.number().int().nonnegative(),
   key: z.uuid().optional(),
@@ -36,6 +45,7 @@ const command = z.strictObject({
     'refresh',
     'edit',
     'retry',
+    'resume',
     'unlink',
     'comment',
     'editComment',
@@ -50,7 +60,16 @@ const command = z.strictObject({
   commentId: numeric.optional(),
   updated: z.iso.datetime().optional(),
 })
-export function bridgeRoutes(c: Connection, cfg: Config) {
+export function bridgeRoutes(
+  c: Connection,
+  cfg: Config,
+  dispatch: (
+    project: string,
+    id: string,
+    key: string,
+    manual?: boolean,
+  ) => void,
+) {
   const router = Router({ mergeParams: true })
   const table = rows(c)
   router.get('/github/bridge', async (_, res) => {
@@ -289,6 +308,7 @@ export function bridgeRoutes(c: Connection, cfg: Config) {
       operation: j?.op,
       error: j?.error,
       last: j?.last,
+      delayed: delayed(j),
       review: j?.review,
       base: j?.base,
       dirty: row.githubDirty,
@@ -309,15 +329,22 @@ export function bridgeRoutes(c: Connection, cfg: Config) {
     const old = row.bridge
     if (row.version !== input.version || input.key !== old?.key) conflict()
     if (
-      ['Pending', 'Synchronizing', 'Retry scheduled'].includes(old?.state ?? '')
-    )
-      conflict('Synchronization is in progress.')
-    if (
       row.assignedTo &&
       String(row.assignedTo) !== actor.id &&
       input.action !== 'comment'
     )
       permit(actor, 'ADMIN')
+    if (input.action === 'resume') {
+      if (!cfg.GITHUB_APP_ID) conflict('GitHub App is not configured.')
+      if (!old || !delayed(old))
+        return conflict('Check synchronization status again.')
+      dispatch(pid, id, old.key, true)
+      return send(res, { state: old.state, key: old.key }, 202)
+    }
+    if (
+      ['Pending', 'Synchronizing', 'Retry scheduled'].includes(old?.state ?? '')
+    )
+      conflict('Synchronization is in progress.')
     const filter = {
       ...where,
       githubLease: { $exists: false },
@@ -489,6 +516,7 @@ export function bridgeRoutes(c: Connection, cfg: Config) {
       correlation: next.key,
       operation: op,
     })
+    dispatch(pid, id, next.key)
     send(res, { state: 'Pending', key: next.key }, 202)
   })
   return router
