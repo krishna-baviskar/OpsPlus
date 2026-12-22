@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { Link } from 'react-router'
 import { pretty } from '../../services/workspace'
-export function Brand() {
-  return (
-    <div className="wordmark">
+export function Brand({ homeLink = false }: { homeLink?: boolean }) {
+  const mark = (
+    <>
       <svg
         aria-hidden="true"
         viewBox="0 0 40 40"
@@ -17,6 +18,17 @@ export function Brand() {
         <path d="M29 21v16m-8-8h16" />
       </svg>
       <span>OpsPlus</span>
+    </>
+  )
+  return (
+    <div className="wordmark">
+      {homeLink ? (
+        <Link className="wordmark-home" to="/" aria-label="OpsPlus home">
+          {mark}
+        </Link>
+      ) : (
+        mark
+      )}
     </div>
   )
 }

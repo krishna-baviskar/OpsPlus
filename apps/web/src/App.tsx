@@ -73,10 +73,7 @@ function PublicStatus() {
   const { theme } = useTheme()
   return (
     <div className={theme + ' public-status'}>
-      <Link className="back" to="/login">
-        Sign in
-      </Link>
-      <Foundation />
+      <Foundation publicView />
     </div>
   )
 }

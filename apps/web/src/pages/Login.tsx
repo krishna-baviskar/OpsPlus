@@ -207,12 +207,14 @@ export default function Login({
 }
 
 export function AuthFrame({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const homeLink = /^\/(login|register)\/?$/i.test(pathname)
   const { theme, dark, changeTheme } = useTheme()
   return (
     <main className={'login ' + theme}>
       <ThemeToggle dark={dark} changeTheme={changeTheme} />
       <section className="scene">
-        <Brand />
+        <Brand homeLink={homeLink} />
         <div>
           <h1>
             Detect. Automate.
@@ -224,7 +226,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         <Terrain />
       </section>
       <section className="auth">
-        <Brand />
+        <Brand homeLink={homeLink} />
         {children}
         <Link to="/system/status">
           <Activity />

@@ -32,6 +32,20 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+it.each(['/login', '/register'])(
+  'links both responsive logos to home on %s',
+  async (path) => {
+    mount(path)
+    const links = await screen.findAllByRole('link', { name: 'OpsPlus home' })
+    expect(links).toHaveLength(2)
+    for (const link of links) expect(link).toHaveAttribute('href', '/')
+  },
+)
+it('keeps the password recovery logo unlinked', async () => {
+  mount('/forgot-password')
+  await screen.findAllByText('OpsPlus')
+  expect(screen.queryByRole('link', { name: 'OpsPlus home' })).toBeNull()
+})
 it('requires authentication and a valid email and supports password visibility', async () => {
   mount('/incidents')
   const email = await screen.findByLabelText('Email address')

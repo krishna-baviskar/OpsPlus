@@ -1,10 +1,11 @@
+import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, Database, Layers3, RefreshCw } from 'lucide-react'
 import { Brand } from '../components/ui/Kit'
 import { StatusCard } from '../components/ui/StatusCard'
 import { getHealth, getReadiness } from '../services/status-api'
 
-export function Foundation() {
+export function Foundation({ publicView = false }: { publicView?: boolean }) {
   const options = { retry: false, refetchInterval: 15_000 }
   const api = useQuery({
     ...options,
@@ -24,19 +25,29 @@ export function Foundation() {
       <header>
         <div className="shell brand">
           <Brand />
+          {publicView && <Link to="/login">Sign in</Link>}
         </div>
       </header>
       <main className="shell">
-        <section className="hero" aria-labelledby="tagline">
-          <h1 id="tagline">Detect. Automate. Resolve. Verify.</h1>
-          <p>
-            OpsPlus is an incident management workspace for teams that track
-            bugs in GitHub and verify fixes before closing them.
-          </p>
-        </section>
+        {!publicView && (
+          <section className="hero" aria-labelledby="tagline">
+            <h1 id="tagline">Detect. Automate. Resolve. Verify.</h1>
+            <p>
+              OpsPlus is an incident management workspace for teams that track
+              bugs in GitHub and verify fixes before closing them.
+            </p>
+          </section>
+        )}
         <section aria-labelledby="foundation">
           <div className="section-heading">
-            <h2 id="foundation">Infrastructure status</h2>
+            {publicView ? (
+              <div>
+                <h1 id="foundation">Infrastructure status</h1>
+                <p>Checks run every 15 seconds.</p>
+              </div>
+            ) : (
+              <h2 id="foundation">Infrastructure status</h2>
+            )}
             <button className="refresh" onClick={refresh} disabled={refreshing}>
               <RefreshCw aria-hidden="true" size={16} />
               {refreshing ? 'Checking status…' : 'Refresh status'}
